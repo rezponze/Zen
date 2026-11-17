@@ -188,17 +188,6 @@ const World = (() => {
     c.restore();
   }
 
-  function circle3(ctx, cx, cy, cz, r, phi, n = 56) {
-    const cp = Math.cos(phi), sp = Math.sin(phi);
-    let started = false;
-    for (let k = 0; k <= n; k++) {
-      const th = (k / n) * TAU;
-      const lx = Math.cos(th) * r;
-      const p = project(cx + lx * cp, cy + Math.sin(th) * r, cz + lx * sp);
-      if (!p) { started = false; continue; }
-      if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
-    }
-  }
   function ground3(ctx, cx, cz, rx, rz, n = 40, b) {
     let started = false;
     for (let k = 0; k <= n; k++) {
@@ -209,29 +198,6 @@ const World = (() => {
       if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
     }
   }
-
-  // polyhedra for the abstract encounters
-  const PHI = (1 + Math.sqrt(5)) / 2;
-  function withEdges(V) {
-    let min = Infinity;
-    for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) min = Math.min(min, Math.hypot(V[i][0] - V[j][0], V[i][1] - V[j][1], V[i][2] - V[j][2]));
-    const E = [];
-    for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) if (Math.hypot(V[i][0] - V[j][0], V[i][1] - V[j][1], V[i][2] - V[j][2]) < min * 1.01) E.push([i, j]);
-    const m = Math.max(...V.map(v => Math.hypot(v[0], v[1], v[2])));
-    return { V: V.map(v => v.map(c => c / m)), E };
-  }
-  const SHAPES = (() => {
-    const ico = [];
-    for (const a of [-1, 1]) for (const b of [-1, 1]) { ico.push([0, a, b * PHI], [a, b * PHI, 0], [b * PHI, 0, a]); }
-    const cube = [];
-    for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) cube.push([a, b, c]);
-    return [
-      withEdges(ico),
-      withEdges(cube),
-      withEdges([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]),
-      withEdges([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]]),
-    ];
-  })();
 
   // ---------------- encounter types ----------------
   const T = {};
@@ -298,26 +264,6 @@ const World = (() => {
     },
   };
 
-  T.cairn = {
-    trig: 18,
-    init(o, r) {
-      o.side = side(r); o.off = 3 + r() * 4;
-      o.x = pathX(o.z) + o.side * o.off;
-      o.st = [];
-      const n = 4 + ((r() * 3) | 0);
-      let y = 0, rad = 0.5 + r() * 0.15;
-      for (let i = 0; i < n; i++) {
-        const sq = 0.4 + r() * 0.1;
-        o.st.push({ dx: (r() - 0.5) * 0.08, y, rad, sq, pts: stonePts(r) });
-        y += rad * sq * 1.85; rad *= 0.8 + r() * 0.06;
-      }
-      o.h = y;
-    },
-    draw(ctx, o) {
-      billboard(ctx, o, o.x, 0, o.z, 0.7, o.h, c => { c.fillStyle = BG; for (const s of o.st) drawStone(c, s.dx, s.y, s.rad, s.sq, s.pts); });
-    },
-  };
-
   T.gate = {
     trig: 22,
     init(o) { o.x = pathX(o.z); },
@@ -338,31 +284,6 @@ const World = (() => {
         c.moveTo(-4.15, 5.2); c.lineTo(-3.9, 4.85);
         c.moveTo(4.15, 5.2); c.lineTo(3.9, 4.85);
         c.stroke();
-      });
-    },
-  };
-
-  T.lamp = {
-    trig: 18,
-    init(o, r) { o.side = side(r); o.x = pathX(o.z) + o.side * 3.3; o.ph = r() * TAU; },
-    draw(ctx, o) {
-      billboard(ctx, o, o.x, 0, o.z, 0.9, 3.9, (c, lw) => {
-        c.scale(-o.side, 1);
-        c.lineWidth = lw * 1.6;
-        c.beginPath();
-        c.moveTo(-0.18, 0); c.lineTo(0.18, 0);
-        c.moveTo(0, 0); c.lineTo(0, 3.4);
-        c.quadraticCurveTo(0, 3.78, 0.48, 3.75);
-        c.stroke();
-        c.lineWidth = lw;
-        c.beginPath();
-        c.moveTo(0.48, 3.75); c.lineTo(0.48, 3.62);
-        c.moveTo(0.33, 3.62); c.lineTo(0.63, 3.62); c.lineTo(0.57, 3.26); c.lineTo(0.39, 3.26); c.closePath();
-        c.fillStyle = BG; c.fill(); c.stroke();
-        const glow = 0.5 + 0.5 * Math.sin(S.t * 0.9 + o.ph);
-        c.globalAlpha *= 0.18 + 0.25 * o.excite;
-        c.beginPath(); c.arc(0.48, 3.44, 0.42 + glow * 0.08 + o.excite * 0.3, 0, TAU); c.stroke();
-        c.beginPath(); c.arc(0.48, 3.44, 0.7 + glow * 0.12 + o.excite * 0.6, 0, TAU); c.globalAlpha *= 0.5; c.stroke();
       });
     },
   };
@@ -445,65 +366,194 @@ const World = (() => {
     },
   };
 
-  T.pylons = {
-    trig: 70,
-    init(o, r) {
-      o.side = side(r); o.n = 4 + ((r() * 3) | 0); o.gap = 42 + r() * 10; o.off = 24 + r() * 20;
-      o.h = 15 + r() * 4; o.zEnd = o.z + o.gap * (o.n - 1);
-      o.P = [];
-      for (let k = 0; k < o.n; k++) { const z = o.z + k * o.gap; o.P.push([pathX(z) + o.side * (o.off + k * 2.5), z]); }
-    },
-    draw(ctx, o) {
-      const b = bbNew(), h = o.h;
-      for (let k = o.n - 1; k >= 0; k--) {
-        const [x, z] = o.P[k];
-        const p = project(x, 0, z);
-        if (!p) continue;
-        if (k === 0 || o.sx == null) o.sx = p.x;
-        stamp(ctx, o, p, 0.8, c => {
-          const bw = 1.8, tw = 0.45, w = y => lerp(bw, tw, y / (h * 0.85));
-          c.beginPath();
-          c.moveTo(-bw, 0); c.lineTo(-tw, h * 0.85); c.lineTo(0, h); c.lineTo(tw, h * 0.85); c.lineTo(bw, 0);
-          const lv = [0, 0.2, 0.38, 0.54, 0.66, 0.78, 0.85].map(f => f * h);
-          for (let i = 1; i < lv.length; i++) {
-            const y0 = lv[i - 1], y1 = lv[i];
-            c.moveTo(-w(y1), y1); c.lineTo(w(y1), y1);
-            c.moveTo(-w(y0), y0); c.lineTo(w(y1), y1);
-            c.moveTo(w(y0), y0); c.lineTo(-w(y1), y1);
-          }
-          c.moveTo(-3.6, h * 0.66); c.lineTo(3.6, h * 0.66);
-          c.moveTo(-3.6, h * 0.66); c.lineTo(-w(h * 0.6), h * 0.6);
-          c.moveTo(3.6, h * 0.66); c.lineTo(w(h * 0.6), h * 0.6);
-          c.moveTo(-2.6, h * 0.8); c.lineTo(2.6, h * 0.8);
-          for (const ax of [-3.6, 3.6]) { c.moveTo(ax, h * 0.66); c.lineTo(ax, h * 0.66 - 0.7); }
-          for (const ax of [-2.6, 2.6]) { c.moveTo(ax, h * 0.8); c.lineTo(ax, h * 0.8 - 0.7); }
-          c.stroke();
-        });
-        bbAdd(b, p.x - 3.6 * p.s, p.y - h * p.s, p.x + 3.6 * p.s, p.y);
+  // ---------------- animals ----------------
+  // Animals are drawn from real proportions in metres (facing +x, y up):
+  // smooth contour outlines, jointed tapered legs, and walk / trot gaits.
+
+  // smooth outline through points (Catmull-Rom as cubic Béziers)
+  function crPath(c, pts, closed) {
+    const n = pts.length;
+    const g = i => (closed ? pts[(i + n) % n] : pts[Math.max(0, Math.min(n - 1, i))]);
+    c.moveTo(pts[0][0], pts[0][1]);
+    const segs = closed ? n : n - 1;
+    for (let i = 0; i < segs; i++) {
+      const p0 = g(i - 1), p1 = g(i), p2 = g(i + 1), p3 = g(i + 2);
+      c.bezierCurveTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6,
+        p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
+    }
+    if (closed) c.closePath();
+  }
+  function shape(c, pts) { c.beginPath(); crPath(c, pts, true); c.fill(); c.stroke(); }
+  function curve(c, pts, k = 1) {
+    const a0 = c.globalAlpha; c.globalAlpha = a0 * k;
+    c.beginPath(); crPath(c, pts, false); c.stroke();
+    c.globalAlpha = a0;
+  }
+  function inkDot(c, x, y, rx, ry, rot = 0) {
+    const f = c.fillStyle; c.fillStyle = INK;
+    c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, TAU); c.fill();
+    c.fillStyle = f;
+  }
+  function tufts(c, pts, len, ang, k = 0.5) {
+    const a0 = c.globalAlpha; c.globalAlpha = a0 * k;
+    c.beginPath();
+    for (const [x, y] of pts) { c.moveTo(x, y); c.lineTo(x + Math.sin(ang) * len, y - Math.cos(ang) * len); }
+    c.stroke();
+    c.globalAlpha = a0;
+  }
+  const add = (p, v, k = 1) => [p[0] + v[0] * k, p[1] + v[1] * k];
+  const lerp2 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+
+  // A tapered limb hanging from (x, y). Angles: 0 = straight down, + = forward.
+  // ws are widths at each joint; foot 'hoof' or 'paw'; dark = joint from which the leg is inked.
+  function limb(c, x, y, angs, lens, ws, foot, dark) {
+    const P = [[x, y]];
+    for (let i = 0; i < lens.length; i++) { const p = P[i]; P.push([p[0] + Math.sin(angs[i]) * lens[i], p[1] - Math.cos(angs[i]) * lens[i]]); }
+    const back = [], front = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = i === 0 ? angs[0] : i === P.length - 1 ? angs[angs.length - 1] : (angs[i - 1] + angs[i]) / 2;
+      const nx = Math.cos(a) * ws[i] / 2, ny = Math.sin(a) * ws[i] / 2;
+      back.push([P[i][0] - nx, P[i][1] - ny]); front.push([P[i][0] + nx, P[i][1] + ny]);
+    }
+    const E = P[P.length - 1], we = ws[ws.length - 1];
+    const toe = foot === 'hoof'
+      ? [[E[0] - we * 0.6, E[1] - we * 0.95], [E[0] + we * 0.85, E[1] - we * 0.95]]
+      : [[E[0] - we * 0.45, E[1] - we * 0.55], [E[0] + we * 1.0, E[1] - we * 0.5]];
+    shape(c, [...back, ...toe, ...front.slice().reverse()]);
+    if (foot === 'hoof') {
+      const b = back[back.length - 1], f = front[front.length - 1];
+      c.beginPath(); c.moveTo(b[0], b[1]); c.lineTo(f[0], f[1]); c.stroke();
+    }
+    if (dark != null) {
+      const fs = c.fillStyle, a0 = c.globalAlpha;
+      c.fillStyle = INK; c.globalAlpha = a0 * 0.75;
+      c.beginPath(); crPath(c, [...back.slice(dark), ...toe, ...front.slice(dark).reverse()], true); c.fill();
+      c.fillStyle = fs; c.globalAlpha = a0;
+    }
+    // a hint of the joint (knee / hock)
+    if (P.length > 2) curve(c, [add(P[1], [-ws[1] * 0.3, ws[1] * 0.2]), add(P[1], [ws[1] * 0.15, -ws[1] * 0.1])], 0.4);
+    return P;
+  }
+
+  // leg angles through a stride: ph is the leg's phase, amp 0 (standing) .. 1 (walking)
+  function gait(fore, ph, amp) {
+    const u = Math.sin(ph) * amp, lift = Math.max(0, Math.cos(ph)) * amp;
+    return fore
+      ? [u * 0.32, u * 0.32 - lift * 0.95, u * 0.32 - lift * 1.25 + 0.28]
+      : [-0.45 + u * 0.28, 0.05 + u * 0.28 - lift * 0.55, 0.35 + u * 0.28 - lift * 0.8];
+  }
+
+  // the neck as a filled tube from its base to the head; only its two sides are stroked
+  function neck(c, topBase, botBase, H, a, wTop, wMid, wHead) {
+    const perp = [-Math.sin(a), Math.cos(a)];
+    const mid = lerp2(lerp2(topBase, botBase, 0.5), H, 0.5);
+    const top = [topBase, add(mid, perp, wMid), add(H, perp, wHead)];
+    const bot = [botBase, add(mid, perp, -wMid * 1.05), add(H, perp, -wHead * 0.95)];
+    c.beginPath(); crPath(c, [...top, ...bot.slice().reverse()], true); c.fill();
+    curve(c, top); curve(c, bot);
+    return { top, bot, perp };
+  }
+
+  function ear(c, x, y, ang, len, w, inner = true) {
+    c.save(); c.translate(x, y); c.rotate(ang);
+    c.beginPath();
+    c.moveTo(-w * 0.5, 0);
+    c.quadraticCurveTo(-w * 0.85, len * 0.55, -w * 0.05, len);
+    c.quadraticCurveTo(w * 0.75, len * 0.5, w * 0.5, 0);
+    c.closePath(); c.fill(); c.stroke();
+    if (inner) curve(c, [[0, len * 0.12], [-w * 0.1, len * 0.5], [-w * 0.05, len * 0.8]], 0.5);
+    c.restore();
+  }
+
+  // occasional unhurried walks between periods of standing still
+  function amble(o, dt, speed, stride) {
+    o.wt -= dt;
+    if (o.wt < 0) {
+      o.walking = !o.walking;
+      o.wt = o.walking ? rnd(2.5, 6) : rnd(4, 11);
+      if (o.walking && Math.random() < 0.3) o.dir *= -1;
+    }
+    o.mv += ((o.walking ? 1 : 0) - o.mv) * Math.min(1, dt * 1.5);
+    o.x += o.dir * speed * o.mv * o.sc * dt;
+    o.ph += dt * speed * o.mv * stride;
+  }
+  function headCycle(o, dt, up, down) {
+    o.next -= dt;
+    if (o.walking) o.tgt = up * 0.55;
+    else if (o.next < 0) { o.tgt = o.tgt < 0 ? up : down; o.next = o.tgt < 0 ? rnd(5, 11) : rnd(3, 7); }
+    o.head += (o.tgt - o.head) * Math.min(1, dt * 1.5);
+    o.ear = Math.sin(S.t * 0.7 + o.seed) * 0.08;
+  }
+  const LEGS4 = [0, Math.PI / 2, Math.PI, Math.PI * 1.5]; // walk: near-hind, near-fore, far-hind, far-fore
+
+  // ----- deer -----
+  const DEER_BODY = [[0.58, 0.94], [0.53, 0.74], [0.4, 0.62], [0.15, 0.58], [-0.12, 0.59], [-0.34, 0.63], [-0.5, 0.67],
+    [-0.63, 0.8], [-0.66, 0.97], [-0.58, 1.09], [-0.36, 1.12], [-0.06, 1.06], [0.2, 1.09], [0.4, 1.15], [0.54, 1.1]];
+  const DEER_HEAD = [[-0.07, 0.02], [-0.04, 0.08], [0.06, 0.09], [0.17, 0.065], [0.27, 0.035], [0.315, 0.0],
+    [0.3, -0.035], [0.24, -0.05], [0.12, -0.06], [0.0, -0.07], [-0.07, -0.03]];
+
+  function drawDeer(c, o, lw) {
+    const a0 = c.globalAlpha;
+    c.fillStyle = BG;
+    const fl = [0.3, 0.26, 0.1], fw = [0.12, 0.065, 0.05, 0.04];
+    const hl = [0.3, 0.32, 0.1], hw = [0.13, 0.07, 0.048, 0.04];
+    // far legs, softer
+    c.globalAlpha = a0 * 0.55;
+    limb(c, -0.47, 0.72, gait(false, o.ph + LEGS4[2], o.mv), hl, hw, 'hoof');
+    limb(c, 0.28, 0.69, gait(true, o.ph + LEGS4[3], o.mv), fl, fw, 'hoof');
+    c.globalAlpha = a0;
+    limb(c, -0.38, 0.72, gait(false, o.ph + LEGS4[0], o.mv), hl, hw, 'hoof');
+    limb(c, 0.36, 0.69, gait(true, o.ph + LEGS4[1], o.mv), fl, fw, 'hoof');
+    // body
+    shape(c, DEER_BODY);
+    curve(c, [[0.43, 1.08], [0.36, 0.92], [0.41, 0.72]], 0.45);           // shoulder
+    curve(c, [[-0.26, 1.06], [-0.36, 0.88], [-0.31, 0.68]], 0.45);        // haunch
+    curve(c, [[-0.55, 1.03], [-0.5, 0.9], [-0.56, 0.77]], 0.35);          // pale rump patch
+    curve(c, [[0.3, 0.66], [0.0, 0.65], [-0.3, 0.7]], 0.25);              // belly line
+    tufts(c, [[0.25, 0.6], [0.1, 0.585], [-0.05, 0.585], [-0.2, 0.61]], 0.018, 0.25, 0.3);
+    if (o.sc < 0.8) {                                                      // fawn spots
+      for (let i = 0; i < 9; i++) {
+        const x = 0.3 - i * 0.095;
+        c.beginPath(); c.arc(x, 1.0 + Math.sin(i * 2.1) * 0.02, 0.017, 0, TAU); c.stroke();
+        if (i % 2) { c.beginPath(); c.arc(x + 0.04, 0.88 + Math.cos(i * 1.7) * 0.02, 0.014, 0, TAU); c.stroke(); }
       }
-      // sagging wires between towers
-      ctx.lineWidth = 0.8;
-      for (let k = 0; k < o.n - 1; k++) {
-        const [x0, z0] = o.P[k], [x1, z1] = o.P[k + 1];
-        for (const [ax, ay] of [[-3.6, h * 0.66 - 0.7], [3.6, h * 0.66 - 0.7], [-2.6, h * 0.8 - 0.7], [2.6, h * 0.8 - 0.7]]) {
-          const M = project((x0 + x1) / 2 + ax, ay - 2.4, (z0 + z1) / 2);
-          if (!M) continue;
-          const a = fogA(M.d) * 0.55;
-          if (a < 0.004) continue;
-          ctx.globalAlpha = a;
-          ctx.beginPath();
-          const pts = [];
-          for (let i = 0; i <= 12; i++) {
-            const f = i / 12;
-            pts.push([lerp(x0, x1, f) + ax, ay - 2.4 * 4 * f * (1 - f), lerp(z0, z1, f)]);
-          }
-          poly3(ctx, pts);
-          ctx.stroke();
-        }
+    }
+    // tail (a white flag, raised when alert)
+    c.save(); c.translate(-0.6, 1.04); c.rotate(o.alert * 1.1);
+    shape(c, [[0, 0], [-0.08, -0.05], [-0.09, -0.14], [-0.03, -0.1]]);
+    c.restore();
+    // neck and head
+    const a = o.head, N0 = [0.48, 1.0], H = add(N0, [Math.cos(a), Math.sin(a)], 0.4);
+    const nk = neck(c, [0.3, 1.13], [0.6, 0.84], H, a, 0.12, 0.14, 0.085);
+    tufts(c, [lerp2(nk.bot[1], nk.bot[2], 0.3), lerp2(nk.bot[1], nk.bot[2], 0.55)], 0.03, Math.PI * 0.75, 0.4);
+    c.save(); c.translate(H[0], H[1]); c.rotate(a * 0.5 - 0.55);
+    ear(c, 0.0, 0.075, 0.55 + o.ear, 0.17, 0.07);                         // far ear
+    if (o.buck) {
+      c.lineWidth = lw * 1.5;
+      const a1 = c.globalAlpha;
+      for (const dx of [0.05, 0]) {
+        c.globalAlpha = a1 * (dx ? 0.45 : 0.9);
+        c.save(); c.translate(dx, 0); c.rotate(dx ? -0.25 : 0.1);
+        curve(c, [[0, 0.08], [-0.05, 0.22], [-0.04, 0.36], [0.03, 0.47], [0.12, 0.52]]);
+        c.lineWidth = lw * 1.3;
+        curve(c, [[-0.05, 0.19], [0.0, 0.25]]);
+        curve(c, [[-0.045, 0.3], [0.01, 0.39], [0.03, 0.43]]);
+        curve(c, [[-0.01, 0.41], [0.03, 0.5], [0.04, 0.56]]);
+        c.lineWidth = lw * 1.5;
+        c.restore();
       }
-      bbSet(o, b);
-    },
-  };
+      c.globalAlpha = a1; c.lineWidth = lw;
+    }
+    shape(c, DEER_HEAD);
+    ear(c, -0.03, 0.07, 0.4 - o.ear, 0.17, 0.075);                        // near ear
+    inkDot(c, 0.085, 0.03, 0.02, 0.012, -0.2);                             // eye
+    curve(c, [[0.06, 0.048], [0.088, 0.052], [0.115, 0.04]], 0.6);
+    inkDot(c, 0.298, 0.0, 0.022, 0.016);                                   // nose
+    curve(c, [[0.29, -0.03], [0.245, -0.036], [0.2, -0.03]], 0.6);         // mouth
+    curve(c, [[0.22, 0.045], [0.235, 0.0], [0.22, -0.045]], 0.35);        // pale muzzle band
+    curve(c, [[0.03, -0.055], [0.08, -0.01], [0.05, 0.045]], 0.35);       // cheek
+    c.restore();
+  }
 
   T.deer = {
     trig: 46,
@@ -511,48 +561,175 @@ const World = (() => {
       o.side = side(r); o.off = 6 + r() * 14;
       o.x = pathX(o.z) + o.side * o.off;
       o.dir = side(r); o.buck = r() < 0.5; o.sc = 1;
-      o.head = -0.9; o.tgt = -0.9; o.next = 2 + r() * 4;
+      o.head = -0.9; o.tgt = -0.9; o.next = 2 + r() * 4; o.ear = 0; o.alert = 0;
+      o.ph = r() * TAU; o.mv = 0; o.walking = false; o.wt = 1 + r() * 6;
     },
     update(o, dt) {
-      o.next -= dt;
-      if (o.next < 0) { o.tgt = o.tgt < 0 ? 1.05 : -0.9; o.next = o.tgt < 0 ? 5 + Math.random() * 6 : 3 + Math.random() * 4; }
-      o.head += (o.tgt - o.head) * Math.min(1, dt * 1.6);
+      amble(o, dt, 0.7, 3.4);
+      headCycle(o, dt, 1.05, -0.9);
+      if (o.alertT > 0) { o.alertT -= dt; o.tgt = 1.15; o.walking = false; o.wt = Math.max(o.wt, 1); }
+      o.alert += ((o.alertT > 0 ? 1 : 0) - o.alert) * Math.min(1, dt * 4);
     },
-    touch(o) { o.tgt = 1.15; o.next = 7; },
+    touch(o) { o.alertT = 6; },
     draw(ctx, o) {
-      billboard(ctx, o, o.x, 0, o.z, 1.1 * o.sc, 2.3 * o.sc, c => {
+      billboard(ctx, o, o.x, 0, o.z, 0.8 * o.sc, 1.9 * o.sc, (c, lw) => {
         c.scale(o.dir * o.sc, o.sc);
-        c.fillStyle = BG;
-        c.beginPath();
-        // legs with a slight knee
-        for (const lx of [-0.5, -0.36, 0.38, 0.52]) { c.moveTo(lx, 0.9); c.lineTo(lx - 0.04, 0.45); c.lineTo(lx + 0.01, 0); }
-        c.stroke();
-        c.beginPath(); c.ellipse(0, 1.05, 0.72, 0.27, 0, 0, TAU); c.fill(); c.stroke();
-        const a = o.head, nx = 0.56, ny = 1.16;
-        const hx = nx + Math.cos(a) * 0.62, hy = ny + Math.sin(a) * 0.62;
-        c.beginPath();
-        c.moveTo(nx, ny + 0.06); c.lineTo(hx, hy);
-        c.moveTo(nx - 0.1, ny - 0.08); c.lineTo(hx - 0.04, hy - 0.08);
-        c.moveTo(-0.7, 1.12); c.lineTo(-0.8, 1.02);
-        c.stroke();
-        const bAng = a * 0.5 - 0.5;
-        c.beginPath(); c.ellipse(hx + Math.cos(bAng) * 0.13, hy + Math.sin(bAng) * 0.13 - 0.03, 0.18, 0.075, bAng, 0, TAU); c.fill(); c.stroke();
-        c.beginPath();
-        c.moveTo(hx - 0.02, hy + 0.02); c.lineTo(hx - 0.2, hy + 0.12);
-        c.moveTo(hx + 0.02, hy + 0.02); c.lineTo(hx - 0.12, hy + 0.17);
-        if (o.buck) {
-          c.moveTo(hx, hy + 0.04); c.lineTo(hx - 0.06, hy + 0.42); c.lineTo(hx - 0.22, hy + 0.62);
-          c.moveTo(hx - 0.04, hy + 0.25); c.lineTo(hx + 0.08, hy + 0.42);
-          c.moveTo(hx - 0.1, hy + 0.48); c.lineTo(hx - 0.02, hy + 0.62);
-        }
-        c.stroke();
+        c.lineWidth = lw / o.sc;
+        drawDeer(c, o, lw / o.sc);
       });
     },
   };
 
+  // ----- horse -----
+  const HORSE_BODY = [[1.02, 1.36], [0.97, 1.1], [0.82, 0.96], [0.45, 0.88], [-0.05, 0.88], [-0.5, 0.95], [-0.84, 1.02],
+    [-1.05, 1.17], [-1.13, 1.4], [-1.05, 1.6], [-0.78, 1.68], [-0.32, 1.58], [0.2, 1.58], [0.6, 1.7], [0.88, 1.64]];
+  const HORSE_HEAD = [[-0.12, 0.04], [-0.06, 0.13], [0.08, 0.13], [0.28, 0.09], [0.48, 0.05], [0.6, 0.01], [0.62, -0.06],
+    [0.55, -0.1], [0.4, -0.09], [0.22, -0.13], [0.04, -0.16], [-0.1, -0.08]];
+
+  function drawHorse(c, o, lw) {
+    const a0 = c.globalAlpha, wind = S.weather.cur.wind;
+    c.fillStyle = BG;
+    const fl = [0.45, 0.36, 0.14], fw = [0.2, 0.12, 0.1, 0.085];
+    const hl = [0.45, 0.44, 0.14], hw = [0.22, 0.12, 0.1, 0.085];
+    c.globalAlpha = a0 * 0.55;
+    limb(c, -0.9, 1.05, gait(false, o.ph + LEGS4[2], o.mv), hl, hw, 'hoof');
+    limb(c, 0.56, 1.02, gait(true, o.ph + LEGS4[3], o.mv), fl, fw, 'hoof');
+    c.globalAlpha = a0;
+    limb(c, -0.78, 1.05, gait(false, o.ph + LEGS4[0], o.mv), hl, hw, 'hoof');
+    limb(c, 0.68, 1.02, gait(true, o.ph + LEGS4[1], o.mv), fl, fw, 'hoof');
+    // tail: a flowing fall of hair
+    const swish = Math.sin(S.t * 0.9 + o.seed) * 0.08 + o.excite * Math.sin(S.t * 6) * 0.15;
+    shape(c, [[-1.04, 1.52], [-1.15, 1.46], [-1.19, 1.32], [-1.12, 1.33], [-1.05, 1.43]]);
+    for (let i = 0; i < 11; i++) {
+      const k = i / 10, sw = swish + Math.sin(S.t * 1.4 + i * 0.5) * 0.03 * (1 + wind * 2);
+      curve(c, [[-1.12 - k * 0.04, 1.42 - k * 0.08], [-1.2 - k * 0.03, 1.2], [-1.2 + sw * 0.6 + k * 0.03, 0.95 - k * 0.05],
+        [-1.15 + sw * 1.3 + (k - 0.5) * 0.12, 0.6 + Math.sin(i * 2.3) * 0.05]], 0.75);
+    }
+    // body
+    shape(c, HORSE_BODY);
+    curve(c, [[0.72, 1.58], [0.62, 1.3], [0.72, 1.04]], 0.45);            // shoulder
+    curve(c, [[-0.55, 1.56], [-0.76, 1.32], [-0.72, 1.06]], 0.45);        // haunch
+    curve(c, [[-0.3, 1.47], [-0.42, 1.28], [-0.38, 1.1]], 0.25);          // flank
+    curve(c, [[0.45, 1.0], [0.0, 0.98], [-0.45, 1.04]], 0.3);             // belly
+    curve(c, [[0.92, 1.34], [0.86, 1.18]], 0.35);                          // chest
+    // neck, mane, head
+    const a = o.head, N0 = [0.84, 1.45], H = add(N0, [Math.cos(a), Math.sin(a)], 0.78);
+    const nk = neck(c, [0.5, 1.7], [1.02, 1.22], H, a, 0.14, 0.27, 0.15);
+    curve(c, [lerp2(nk.bot[0], nk.bot[1], 0.4), lerp2(nk.bot[1], nk.top[1], 0.3)], 0.25); // neck muscle
+    const back = [-Math.cos(a), -Math.sin(a)];
+    // mane: long locks falling over the far side of the neck, lifted by the wind
+    for (let i = 0; i < 12; i++) {
+      const k = (i + 0.5) / 12;
+      const p = k < 0.5 ? lerp2(nk.top[0], nk.top[1], k * 2) : lerp2(nk.top[1], nk.top[2], (k - 0.5) * 2);
+      const sw = Math.sin(S.t * 1.4 + i * 0.7) * 0.03 * (1 + wind * 3);
+      const len = 0.16 + 0.08 * Math.sin(i * 1.9);
+      const q1 = add(add(p, nk.perp, 0.06), back, 0.06);
+      const q2 = add(add(p, nk.perp, -0.02 + sw), [-0.06 + sw, -len * 0.7], 1);
+      const q3 = add(add(p, nk.perp, -0.08 + sw * 1.5), [-0.03 + sw * 1.5, -len], 1);
+      curve(c, [p, q1, q2, q3], 0.6);
+    }
+    c.save(); c.translate(H[0], H[1]); c.rotate(a * 0.55 - 0.75); c.scale(1.08, 1.08);
+    ear(c, 0.0, 0.115, 0.2 + o.ear, 0.15, 0.06);                          // far ear
+    shape(c, HORSE_HEAD);
+    ear(c, -0.05, 0.11, 0.1 - o.ear, 0.16, 0.065);                        // near ear
+    for (let i = 0; i < 4; i++) curve(c, [[-0.03 + i * 0.02, 0.12], [0.05 + i * 0.03, 0.09], [0.1 + i * 0.03, 0.05 - i * 0.01]], 0.6); // forelock
+    curve(c, [[-0.03, -0.14], [0.1, -0.12], [0.16, -0.04], [0.1, 0.03]], 0.5); // round cheek
+    curve(c, [[0.18, 0.1], [0.46, 0.05]], 0.25);                           // nose bridge
+    inkDot(c, 0.11, 0.065, 0.026, 0.016, -0.15);                           // eye
+    curve(c, [[0.08, 0.088], [0.11, 0.092], [0.145, 0.078]], 0.6);
+    curve(c, [[0.55, 0.0], [0.585, -0.03], [0.56, -0.055]], 0.8);         // nostril
+    curve(c, [[0.61, -0.078], [0.56, -0.088], [0.5, -0.085]], 0.6);       // mouth
+    c.restore();
+  }
+
+  T.horse = {
+    trig: 50,
+    init(o, r) {
+      o.side = side(r); o.off = 9 + r() * 18;
+      o.x = pathX(o.z) + o.side * o.off;
+      o.dir = side(r); o.sc = 1;
+      o.head = -1.1; o.tgt = -1.1; o.next = 2 + r() * 5; o.ear = 0;
+      o.ph = r() * TAU; o.mv = 0; o.walking = false; o.wt = 1 + r() * 6;
+    },
+    update(o, dt) {
+      amble(o, dt, 0.9, 2.2);
+      headCycle(o, dt, 0.95, -1.15);
+      if (o.alertT > 0) { o.alertT -= dt; o.tgt = 1.0; }
+    },
+    touch(o) { o.alertT = 5; o.tgt = 1.0; },
+    draw(ctx, o) {
+      billboard(ctx, o, o.x, 0, o.z, 1.3 * o.sc, 2.4 * o.sc, (c, lw) => {
+        c.scale(o.dir * o.sc, o.sc);
+        c.lineWidth = lw / o.sc;
+        drawHorse(c, o, lw / o.sc);
+      });
+    },
+  };
+
+  // ----- fox -----
+  const FOX_BODY = [[0.33, 0.38], [0.28, 0.27], [0.13, 0.225], [-0.1, 0.225], [-0.27, 0.25], [-0.37, 0.32], [-0.36, 0.43],
+    [-0.22, 0.465], [0.0, 0.445], [0.2, 0.465], [0.31, 0.45]];
+  const FOX_HEAD = [[-0.06, 0.03], [-0.02, 0.07], [0.06, 0.06], [0.14, 0.025], [0.21, 0.0], [0.235, -0.015], [0.2, -0.035],
+    [0.1, -0.045], [0.02, -0.06], [-0.05, -0.05], [-0.075, -0.01]];
+
+  function drawFox(c, o) {
+    const a0 = c.globalAlpha;
+    c.fillStyle = BG;
+    const fl = [0.13, 0.12, 0.04], fw = [0.065, 0.036, 0.03, 0.028];
+    const hl = [0.14, 0.13, 0.045], hw = [0.075, 0.04, 0.03, 0.028];
+    const ph = o.ph, amp = o.mv, P = Math.PI;
+    // trot: diagonal pairs move together
+    c.globalAlpha = a0 * 0.55;
+    limb(c, -0.3, 0.31, gait(false, ph, amp), hl, hw, 'paw', 1);
+    limb(c, 0.14, 0.3, gait(true, ph + P, amp), fl, fw, 'paw', 1);
+    c.globalAlpha = a0;
+    limb(c, -0.24, 0.31, gait(false, ph + P, amp), hl, hw, 'paw', 1);
+    limb(c, 0.2, 0.3, gait(true, ph, amp), fl, fw, 'paw', 1);
+    // brush: a big bushy tail with a white tip
+    const sway = Math.sin(S.t * 2.2) * 0.04 + o.excite * Math.sin(S.t * 9) * 0.06;
+    const spine = [], top = [], bot = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
+      spine.push([-0.33 - 0.58 * t, 0.4 + 0.06 * t - 0.3 * t * t + sway * t * t]);
+    }
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12, p = spine[i], q = spine[Math.min(12, i + 1)], r0 = spine[Math.max(0, i - 1)];
+      const dx = q[0] - r0[0], dy = q[1] - r0[1], L = Math.hypot(dx, dy) || 1;
+      const n = [-dy / L, dx / L];
+      const w = 0.03 + 0.085 * Math.sin(Math.pow(t, 0.8) * Math.PI) * (1 - t * 0.25);
+      top.push(add(p, n, w)); bot.push(add(p, n, -w));
+    }
+    shape(c, [...top.slice(0, 12), add(spine[12], [-0.045, -0.02]), ...bot.slice(0, 12).reverse()]);
+    curve(c, [lerp2(top[9], top[10], 0.5), spine[10], lerp2(bot[9], bot[10], 0.5)], 0.6); // white tip line
+    for (let i = 3; i < 10; i += 2) tufts(c, [top[i]], 0.022, -1.2, 0.35);
+    curve(c, [spine[1], spine[5], spine[9]], 0.18);
+    // body
+    shape(c, FOX_BODY);
+    curve(c, [[0.24, 0.43], [0.2, 0.34], [0.23, 0.27]], 0.4);             // shoulder
+    curve(c, [[-0.18, 0.44], [-0.25, 0.36], [-0.22, 0.27]], 0.4);         // haunch
+    tufts(c, [[0.15, 0.245], [0.05, 0.237], [-0.05, 0.236], [-0.15, 0.245]], 0.025, 0.4, 0.45);
+    // neck, ruff and head (the head turns toward you while it looks)
+    const H = [0.42, 0.49 + o.look * 0.02];
+    neck(c, [0.22, 0.45], [0.33, 0.29], H, 0.55, 0.06, 0.08, 0.055);
+    curve(c, [[0.31, 0.4], [0.335, 0.33], [0.29, 0.27]], 0.45);           // white bib
+    c.save(); c.translate(H[0], H[1]); c.rotate(-0.15);
+    c.scale(1 - o.look * 0.45, 1);
+    ear(c, 0.035, 0.06, -0.1 + o.ear, 0.1, 0.06);
+    shape(c, FOX_HEAD);
+    ear(c, -0.02, 0.055, 0.2 - o.ear, 0.1, 0.065);
+    c.beginPath(); c.moveTo(-0.05, -0.05); c.lineTo(-0.075, -0.07); c.lineTo(-0.035, -0.066); c.lineTo(-0.05, -0.09); c.lineTo(0.0, -0.07); c.stroke(); // ruff
+    inkDot(c, 0.065, 0.025, 0.018, 0.009, 0.25);                          // slanted eye
+    inkDot(c, 0.228, -0.013, 0.013, 0.011);                                // nose
+    curve(c, [[0.19, -0.032], [0.1, -0.04], [0.02, -0.025]], 0.45);       // white muzzle
+    c.restore();
+  }
+
   T.fox = {
     trig: -1,
-    init(o, r) { o.dir = side(r); o.fx = -o.dir * 13; o.state = 0; o.pause = 0; o.paused = false; o.look = 0; o.ph = 0; o.x = pathX(o.z) + o.fx; },
+    init(o, r) {
+      o.dir = side(r); o.fx = -o.dir * 13; o.state = 0; o.pause = 0; o.look = 0; o.ph = 0; o.mv = 0; o.ear = 0;
+      o.x = pathX(o.z) + o.fx;
+    },
     update(o, dt) {
       const d = o.z - cam.z;
       if (o.state === 0 && d < 62) { o.state = 1; o.passed = true; Sound.play('fox', panOf(o), 0.7); }
@@ -563,35 +740,19 @@ const World = (() => {
         o.fx += o.dir * 1.9 * dt; o.ph += dt * 11;
         if (o.fx * o.dir > 16) o.gone = true;
       }
+      o.mv += ((o.state === 1 ? 1 : 0) - o.mv) * Math.min(1, dt * 3);
+      o.ear = Math.sin(S.t * 1.3) * 0.06;
       o.x = pathX(o.z) + o.fx;
     },
     alive(o) { return !o.gone && o.z - cam.z > -4; },
     touch(o) { o.pause = Math.max(o.pause, 1.4); },
     draw(ctx, o) {
-      billboard(ctx, o, o.x, 0, o.z, 1, 0.9, c => {
+      billboard(ctx, o, o.x, 0, o.z, 1.0, 0.7, (c, lw) => {
         c.scale(o.dir, 1);
-        c.fillStyle = BG;
-        const mv = o.state === 1 ? 1 : 0;
-        const sw = Math.sin(o.ph) * 0.09 * mv;
-        c.beginPath();
-        [[-0.26, 1], [-0.17, -1], [0.2, -1], [0.29, 1]].forEach(([x, s]) => { c.moveTo(x, 0.36); c.lineTo(x + sw * s, 0); });
-        c.stroke();
-        const tw = Math.sin(S.t * 2.2) * 0.04;
-        c.beginPath();
-        c.moveTo(-0.33, 0.47); c.quadraticCurveTo(-0.72, 0.62 + tw, -0.95, 0.38 + tw);
-        c.quadraticCurveTo(-0.7, 0.3, -0.35, 0.37); c.closePath(); c.fill(); c.stroke();
-        c.beginPath(); c.ellipse(0, 0.42, 0.38, 0.12, 0, 0, TAU); c.fill(); c.stroke();
-        const hy = 0.6 + o.look * 0.05, sn = 0.26 * (1 - o.look * 0.55);
-        c.beginPath();
-        c.moveTo(0.3, 0.48); c.lineTo(0.4, hy - 0.05);
-        c.moveTo(0.36, hy); c.lineTo(0.43 + sn, hy - 0.07); c.lineTo(0.42, hy - 0.11); c.closePath();
-        c.moveTo(0.38, hy); c.lineTo(0.4, hy + 0.14); c.lineTo(0.46, hy + 0.02);
-        c.moveTo(0.46, hy + 0.02); c.lineTo(0.51, hy + 0.13); c.lineTo(0.53, hy - 0.01);
-        c.fill(); c.stroke();
+        drawFox(c, o, lw);
       });
     },
   };
-
   T.fish = {
     trig: -1,
     init(o, r) {
@@ -792,119 +953,6 @@ const World = (() => {
     },
   };
 
-  T.rings = {
-    trig: -1,
-    init(o, r) {
-      o.n = 3 + ((r() * 3) | 0); o.gap = 13 + r() * 5; o.zEnd = o.z + o.gap * (o.n - 1); o.r = 2.8 + r() * 0.6;
-      o.rs = [];
-      for (let i = 0; i < o.n; i++) o.rs.push({ hit: false, glow: 0, ph: r() * TAU });
-    },
-    update(o, dt) {
-      for (let i = 0; i < o.n; i++) {
-        const rr = o.rs[i];
-        if (!rr.hit && o.z + i * o.gap - cam.z < 1.2) { rr.hit = true; rr.glow = 1; Sound.play('rings', 0, 0.9, i); }
-        rr.glow *= Math.exp(-dt * 0.9);
-      }
-    },
-    touch(o) { o.rs.forEach(rr => (rr.glow = Math.max(rr.glow, 0.8))); },
-    draw(ctx, o) {
-      const b = bbNew();
-      for (let i = o.n - 1; i >= 0; i--) {
-        const zi = o.z + i * o.gap, d = zi - cam.z;
-        if (d < 0.5) continue;
-        const rr = o.rs[i], cx = pathX(zi);
-        const phi = 0.35 * Math.sin(S.t * 0.25 + rr.ph);
-        const a = fogA(d) * 0.9 * (1 + o.excite * 0.5);
-        if (a < 0.004) continue;
-        const pc = project(cx, 2.2, zi);
-        if (!pc) continue;
-        o.sx = pc.x;
-        ctx.globalAlpha = Math.min(1, a);
-        ctx.lineWidth = 0.9 + Math.min(1.2, pc.s / 120);
-        ctx.beginPath(); circle3(ctx, cx, 2.2, zi, o.r, phi); ctx.stroke();
-        ctx.globalAlpha = a * 0.45;
-        ctx.lineWidth = 0.8;
-        ctx.beginPath(); circle3(ctx, cx, 2.2, zi, o.r * 1.06, phi); ctx.stroke();
-        const g = Math.max(rr.glow, o.excite);
-        if (g > 0.02) {
-          ctx.globalAlpha = a * g * 0.6;
-          ctx.beginPath(); circle3(ctx, cx, 2.2, zi, o.r * (1.1 + (1 - g) * 0.5), phi); ctx.stroke();
-        }
-        if (d < 90) bbAdd(b, pc.x - o.r * pc.s, pc.y - o.r * pc.s, pc.x + o.r * pc.s, pc.y + o.r * pc.s);
-      }
-      bbSet(o, b);
-    },
-  };
-
-  T.poly = {
-    trig: 26,
-    init(o, r) {
-      o.side = side(r); o.off = 4.5 + r() * 4;
-      o.x = pathX(o.z) + o.side * o.off; o.y = 2.6 + r() * 1.2; o.size = 0.8 + r() * 0.7;
-      o.shape = SHAPES[(r() * SHAPES.length) | 0];
-      o.ax = r() * TAU; o.ay = r() * TAU; o.bob = 0;
-    },
-    update(o, dt) {
-      const sp = 1 + o.excite * 6;
-      o.ax += dt * 0.21 * sp; o.ay += dt * 0.33 * sp;
-      o.bob = Math.sin(S.t * 0.6 + o.ax * 0.3) * 0.2;
-    },
-    draw(ctx, o) {
-      const pc = project(o.x, o.y + o.bob, o.z);
-      if (!pc) return;
-      o.sx = pc.x;
-      const a = fogA(pc.d);
-      if (a < 0.003) return;
-      const ca = Math.cos(o.ax), sa = Math.sin(o.ax), cb = Math.cos(o.ay), sb = Math.sin(o.ay);
-      const P = o.shape.V.map(([x, y, z]) => {
-        const y1 = y * ca - z * sa, z1 = y * sa + z * ca;
-        const x2 = x * cb + z1 * sb, z2 = -x * sb + z1 * cb;
-        return project(o.x + x2 * o.size, o.y + o.bob + y1 * o.size, o.z + z2 * o.size);
-      });
-      ctx.globalAlpha = Math.min(1, a * (1 + o.excite * 0.6));
-      ctx.lineWidth = screenLW(pc, o);
-      ctx.beginPath();
-      for (const [i, j] of o.shape.E) { if (P[i] && P[j]) { ctx.moveTo(P[i].x, P[i].y); ctx.lineTo(P[j].x, P[j].y); } }
-      ctx.stroke();
-      ctx.globalAlpha = a * 0.22;
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ground3(ctx, o.x, o.z, o.size * 0.7, o.size * 0.7, 28); ctx.stroke();
-      o.bbox = [pc.x - o.size * pc.s * 1.2, pc.y - o.size * pc.s * 1.2, pc.x + o.size * pc.s * 1.2, pc.y + o.size * pc.s * 1.2];
-    },
-  };
-
-  T.light = {
-    trig: 46,
-    init(o, r) {
-      o.th = [];
-      const n = 5 + ((r() * 5) | 0);
-      for (let i = 0; i < n; i++) o.th.push({ u: (r() < 0.5 ? -1 : 1) * (3.5 + r() * 16), dz: r() * 35, h: 25 + r() * 45, ph: r() * TAU, sp: 2 + r() * 4 });
-      o.zEnd = o.z + 35;
-    },
-    draw(ctx, o) {
-      const b = bbNew();
-      for (const th of o.th) {
-        const z = o.z + th.dz, x = pathX(z) + th.u;
-        const B = project(x, 0, z), Tp = project(x, th.h, z);
-        if (!B || !Tp) continue;
-        const a = fogA(B.d) * (0.3 + 0.25 * Math.sin(S.t * 1.7 + th.ph)) * (1 + o.excite * 1.5);
-        if (a < 0.004) continue;
-        o.sx = B.x;
-        ctx.globalAlpha = Math.min(1, a);
-        ctx.lineWidth = 0.9;
-        ctx.beginPath(); ctx.moveTo(B.x, B.y); ctx.lineTo(Tp.x, Tp.y); ctx.stroke();
-        const y = (S.t * th.sp * (1 + o.excite * 3) + th.ph * 10) % th.h;
-        const D = project(x, y, z);
-        if (D) {
-          ctx.globalAlpha = Math.min(1, a * 2);
-          ctx.beginPath(); ctx.arc(D.x, D.y, 1.6 + Math.min(2, D.s / 80), 0, TAU); ctx.stroke();
-        }
-        if (B.d < 100) bbAdd(b, B.x - 14, Tp.y, B.x + 14, B.y);
-      }
-      bbSet(o, b);
-    },
-  };
-
   // ----- sky -----
   T.cloud = {
     trig: 150, sky: true,
@@ -986,8 +1034,8 @@ const World = (() => {
   T.whale = {
     trig: -1, sky: true,
     init(o, r) {
-      o.dir = side(r); o.z = cam.z + 170 + r() * 130; o.x = pathX(o.z) - o.dir * (150 + r() * 30);
-      o.y = 22 + r() * 12; o.L = 38 + r() * 10; o.v = 7 + r() * 3; o.vz = 2.5 + r() * 1.5; o.ph = r() * TAU;
+      o.dir = side(r); o.z = cam.z + 170 + r() * 130; o.x = pathX(o.z) - o.dir * (240 + r() * 40);
+      o.y = 30 + r() * 12; o.L = 62 + r() * 14; o.v = 8 + r() * 3; o.vz = 2.5 + r() * 1.5; o.ph = r() * TAU;
       o.sang = 0;
     },
     update(o, dt) {
@@ -997,7 +1045,7 @@ const World = (() => {
       if (!o.passed && near) { o.passed = true; o.sang = 25; Sound.play('whale', panOf(o), 0.9); }
       else if (o.passed && o.sang < 0 && Math.random() < dt * 0.08) { o.sang = 20; Sound.play('whale', panOf(o), 0.6); }
     },
-    alive(o) { return o.z - cam.z > -10 && Math.abs(o.x - pathX(o.z)) < 220; },
+    alive(o) { return o.z - cam.z > -10 && Math.abs(o.x - pathX(o.z)) < 320; },
     // a humpback: flat knobbly head, deep pleated throat, very long pale flippers,
     // a small hump far back and broad flukes. Local units are body lengths, facing +x.
     draw(ctx, o) {
@@ -1127,12 +1175,12 @@ const World = (() => {
   };
 
   // ---------------- spawning ----------------
+  // only natural things, plus the zen gates, the bridge and the bench
   const POOL = [
-    ['tree', 14], ['pine', 8], ['stones', 7], ['cairn', 4], ['gate', 3], ['lamp', 4], ['bench', 3], ['bridge', 2],
-    ['pylons', 2], ['deer', 7], ['fox', 3], ['fish', 2], ['butterflies', 4], ['pond', 3], ['grass', 5], ['river', 2],
-    ['rings', 2], ['poly', 3], ['light', 2],
+    ['tree', 14], ['pine', 8], ['stones', 7], ['gate', 3], ['bench', 3], ['bridge', 2],
+    ['deer', 7], ['horse', 5], ['fox', 4], ['fish', 2], ['butterflies', 4], ['pond', 4], ['grass', 6], ['river', 3],
   ];
-  const LONG = new Set(['pylons', 'river', 'rings', 'grass', 'light', 'bridge']);
+  const LONG = new Set(['river', 'grass', 'bridge']);
 
   function spawn(type, z) {
     const o = { type, z, x: 0, y: 0, excite: 0, passed: false, lastTouch: -9, bbox: null, sx: null, seed: (Math.random() * 4294967295) >>> 0 };
@@ -1150,14 +1198,16 @@ const World = (() => {
     for (const [n, w] of pool) { r -= w; if (r <= 0) { type = n; break; } }
     recent.push(type); if (recent.length > 3) recent.shift();
     const o = spawn(type, z);
-    // deer sometimes come as a doe with a fawn or two
-    if (type === 'deer' && Math.random() < 0.5) {
+    // deer and horses sometimes come in small families
+    if ((type === 'deer' || type === 'horse') && Math.random() < 0.5) {
       const n = 1 + ((Math.random() * 2) | 0);
       for (let i = 0; i < n; i++) {
-        const g = spawn('deer', z + rnd(-3, 3));
-        g.side = o.side; g.off = o.off + rnd(-2.5, 2.5); g.x = pathX(g.z) + g.side * g.off;
+        const g = spawn(type, z + rnd(-3, 3));
+        g.side = o.side; g.off = o.off + rnd(-3, 3); g.x = pathX(g.z) + g.side * g.off;
         g.dir = Math.random() < 0.75 ? o.dir : -o.dir;
-        g.buck = false; g.sc = rnd(0.55, 0.7); g.next = rnd(0.5, 4);
+        g.buck = false; g.next = rnd(0.5, 4);
+        // a young one, or for horses sometimes another adult
+        g.sc = type === 'horse' && Math.random() < 0.5 ? rnd(0.9, 1.05) : rnd(0.55, 0.7);
         g.passed = true;
       }
     }

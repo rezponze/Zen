@@ -460,6 +460,12 @@ const Sound = (() => {
         mallet(hz(2, 1), { gain: 0.035 * g, pan, when: 0.45 });
         break;
       }
+      case 'horse': {
+        mallet(hz(0, 0), { gain: 0.045 * g, pan, decay: 1.6 });
+        mallet(hz(4, 0), { gain: 0.035 * g, pan, decay: 1.4, when: 0.35 });
+        breath(420, { q: 1.2, dur: 1.1, gain: 0.02 * g, pan, sweep: 0.6, when: 0.8 });
+        break;
+      }
       case 'fox': {
         [0, 2, 4].forEach((d, i) => mallet(hz(d + pick([0, 1]), 1), { gain: 0.035 * g, pan, when: i * 0.17, decay: 0.9 }));
         break;
