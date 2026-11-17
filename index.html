@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fbfbf9">
+  <title>zen</title>
+  <style>
+    :root { --ink: #202027; --bg: #fbfbf9; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;
+      user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    }
+    canvas { position: fixed; inset: 0; display: block; touch-action: none; cursor: crosshair; }
+    body.idle canvas { cursor: none; }
+
+    .veil {
+      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+      justify-content: flex-start; padding-top: 24vh; box-sizing: border-box;
+      pointer-events: none; transition: opacity 2.6s ease;
+    }
+    .title { font-weight: 200; font-size: clamp(26px, 4.6vw, 42px); letter-spacing: .62em; margin-right: -.62em; }
+    .sub { font-weight: 300; font-size: 11px; letter-spacing: .42em; margin-right: -.42em; opacity: .45; margin-top: 16px; }
+    .hint {
+      font-size: 10px; letter-spacing: .34em; margin-right: -.34em; opacity: .35; margin-top: 30vh;
+      animation: breathe 6s ease-in-out infinite;
+    }
+    @keyframes breathe { 0%, 100% { opacity: .14; } 50% { opacity: .42; } }
+    #intro.gone { opacity: 0; }
+    #end { opacity: 0; }
+    #end.show { opacity: 1; }
+
+    #ui {
+      position: fixed; right: 20px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; align-items: center;
+      font-size: 11px; letter-spacing: .16em; opacity: 0; transition: opacity 1.2s ease; pointer-events: none;
+    }
+    #ui.show { opacity: 1; pointer-events: auto; }
+    #ui button {
+      all: unset; cursor: pointer; padding: 8px 7px; color: rgba(32, 32, 39, .3); transition: color .4s ease;
+    }
+    #ui button:hover { color: rgba(32, 32, 39, .75); }
+    #ui button.on { color: rgba(32, 32, 39, .8); }
+    #ui button.off { text-decoration: line-through; }
+    #ui .sep { color: rgba(32, 32, 39, .2); padding: 0 8px; }
+    #ui button:focus-visible { outline: 1px solid rgba(32, 32, 39, .4); outline-offset: -2px; }
+  </style>
+</head>
+<body>
+  <canvas id="world" aria-label="A white world with a path to the horizon"></canvas>
+
+  <div id="intro" class="veil">
+    <div class="title">zen</div>
+    <div class="sub">a white walk</div>
+    <div class="hint">touch to begin &middot; headphones</div>
+  </div>
+
+  <div id="end" class="veil">
+    <div class="title">rest well</div>
+    <div class="hint">touch to walk again</div>
+  </div>
+
+  <nav id="ui" aria-label="Session">
+    <span id="timer">
+      <button data-m="0" class="on" title="Walk without end">&infin;</button>
+      <button data-m="5" title="Five minutes">5</button>
+      <button data-m="10" title="Ten minutes">10</button>
+      <button data-m="20" title="Twenty minutes">20</button>
+    </span>
+    <span class="sep">&middot;</span>
+    <button id="snd" title="Sound (M)">sound</button>
+    <button id="fs" title="Fullscreen (F)">full</button>
+  </nav>
+
+  <script src="audio.js"></script>
+  <script src="world.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
