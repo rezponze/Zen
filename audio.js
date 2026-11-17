@@ -351,34 +351,6 @@ const Sound = (() => {
     src.start(t, R() * 3); src.stop(t + dur + 0.1);
   }
 
-  // a slow gliding call, like distant whale song
-  function song(f0, f1, f2, { gain = 0.03, pan = 0, dur = 4, wet = 0.95, when = 0 } = {}) {
-    if (!ok()) return;
-    const t = ctx.currentTime + 0.02 + when;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(gain, t + dur * 0.3);
-    g.gain.setValueAtTime(gain, t + dur * 0.6);
-    g.gain.linearRampToValueAtTime(0, t + dur);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 2;
-    const vib = ctx.createOscillator(); vib.frequency.value = 4.5;
-    const vg = ctx.createGain(); vg.gain.value = f0 * 0.012;
-    vib.connect(vg);
-    [[1, 0.8, 'sine'], [2, 0.25, 'triangle'], [3.01, 0.08, 'sine']].forEach(([r, a, ty]) => {
-      const o = ctx.createOscillator(); o.type = ty;
-      o.frequency.setValueAtTime(f0 * r, t);
-      o.frequency.exponentialRampToValueAtTime(f1 * r, t + dur * 0.45);
-      o.frequency.exponentialRampToValueAtTime(f2 * r, t + dur);
-      vg.connect(o.frequency);
-      const og = ctx.createGain(); og.gain.value = a;
-      o.connect(og); og.connect(lp);
-      o.start(t); o.stop(t + dur + 0.1);
-    });
-    lp.connect(g);
-    vib.start(t); vib.stop(t + dur + 0.1);
-    voiceOut(g, pan, wet, when + dur + 0.1);
-  }
-
   function tick(pan) {
     if (!ok()) return;
     const t = ctx.currentTime + 0.01;
@@ -485,13 +457,6 @@ const Sound = (() => {
       }
       case 'butterflies': {
         for (let i = 0; i < 3; i++) bell(hz(pick([0, 2, 4, 5]), 3), { gain: 0.01 * g, pan: pan + (R() - 0.5) * 0.5, decay: 1.4, ratio: 3, index: 0.3, when: i * 0.21 + R() * 0.1 });
-        break;
-      }
-      case 'whale': {
-        const a = hz(0, -1), b = hz(4, -1), c = hz(2, -1);
-        song(a, b, c, { gain: 0.045 * g, pan, dur: 5 });
-        song(hz(4, 0), hz(5, 0), hz(2, 0), { gain: 0.018 * g, pan: -pan * 0.5, dur: 3.5, when: 4.2 });
-        swell([hz(0, -1), hz(4, -1)], { gain: 0.02 * g, pan, attack: 3, hold: 2, release: 6, cut: 600, when: 1 });
         break;
       }
       case 'mountains': {

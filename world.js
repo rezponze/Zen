@@ -89,7 +89,7 @@ const World = (() => {
   let objects = [], ripples = [], splashes = [], streaks = [];
   const rainP = [], snowP = [];
   let nextZ = 40, recent = [], lastYaw = 0;
-  const sky = { cloud: 4, birds: 14, mountains: 45, whale: 75 };
+  const sky = { cloud: 4, birds: 14, mountains: 45 };
 
   // ---------------- projection ----------------
   function project(x, y, z) {
@@ -1119,106 +1119,6 @@ const World = (() => {
     },
   };
 
-  T.whale = {
-    trig: -1, sky: true,
-    init(o, r) {
-      o.dir = side(r); o.z = cam.z + 170 + r() * 130; o.x = pathX(o.z) - o.dir * (240 + r() * 40);
-      o.y = 30 + r() * 12; o.L = 62 + r() * 14; o.v = 8 + r() * 3; o.vz = 2.5 + r() * 1.5; o.ph = r() * TAU;
-      o.sang = 0;
-    },
-    update(o, dt) {
-      o.x += o.dir * o.v * dt; o.z += o.vz * dt;
-      o.sang -= dt;
-      const near = Math.abs(o.x - pathX(o.z)) < 55;
-      if (!o.passed && near) { o.passed = true; o.sang = 25; Sound.play('whale', panOf(o), 0.9); }
-      else if (o.passed && o.sang < 0 && Math.random() < dt * 0.08) { o.sang = 20; Sound.play('whale', panOf(o), 0.6); }
-    },
-    alive(o) { return o.z - cam.z > -10 && Math.abs(o.x - pathX(o.z)) < 320; },
-    // a humpback: flat knobbly head, deep pleated throat, very long pale flippers,
-    // a small hump far back and broad flukes. Local units are body lengths, facing +x.
-    draw(ctx, o) {
-      const y = o.y + Math.sin(S.t * 0.25 + o.ph) * 1.5;
-      const p = billboard(ctx, o, o.x, y, o.z, 0, 0, (c, lw) => {
-        c.scale(o.dir * o.L, o.L);
-        c.rotate(-0.05 + Math.sin(S.t * 0.25 + o.ph + 1) * 0.04);
-        c.lineWidth = lw / o.L;
-        const sp = 0.75 * (1 + o.excite * 2);
-        const wave = Math.sin(S.t * sp + o.ph);
-        // the body flexes from the middle back; the head stays steady
-        const bend = x => wave * 0.07 * Math.pow(Math.max(0, 0.1 - x) / 0.6, 2);
-        const B = (x, yy) => [x, yy + bend(x)];
-        const M = (x, yy) => c.moveTo(...B(x, yy));
-        const L = (x, yy) => c.lineTo(...B(x, yy));
-        const Q = (a, b, x, yy) => c.quadraticCurveTo(...B(a, b), ...B(x, yy));
-        const C = (a, b, d, e, x, yy) => c.bezierCurveTo(...B(a, b), ...B(d, e), ...B(x, yy));
-        const fl = Math.sin(S.t * sp + o.ph - 0.9) * 0.05, fs = Math.sin(S.t * sp * 0.7 + o.ph) * 0.025;
-        c.fillStyle = BG;
-
-        // far flipper, half hidden behind the body
-        const a0 = c.globalAlpha;
-        c.globalAlpha = a0 * 0.45;
-        c.beginPath(); M(0.16, -0.14); Q(0.09, -0.26 + fs, 0.02, -0.33 + fs); Q(0.0, -0.24, 0.08, -0.15);
-        c.fill(); c.stroke();
-        c.globalAlpha = a0;
-
-        // body outline
-        const tx = -0.44;
-        c.beginPath();
-        M(0.5, 0.0);
-        C(0.47, 0.045, 0.38, 0.07, 0.25, 0.092);                 // flat head
-        C(0.1, 0.13, -0.05, 0.13, -0.17, 0.1);                   // broad back
-        Q(-0.195, 0.124, -0.235, 0.092);                         // small dorsal hump
-        C(-0.3, 0.08, -0.38, 0.052, tx, 0.03);                   // thick tail stock
-        Q(tx - 0.02, 0.05 + fl * 0.5, tx - 0.1, 0.075 + fl);     // upper fluke
-        Q(tx - 0.13, 0.05 + fl, tx - 0.11, 0.025 + fl * 0.6);    // swept trailing edge
-        Q(tx - 0.06, 0.0, tx - 0.11, -0.03 + fl * 0.6);          // notch
-        Q(tx - 0.13, -0.05 + fl, tx - 0.1, -0.065 + fl);         // lower fluke
-        Q(tx - 0.02, -0.045 + fl * 0.5, tx, -0.024);
-        C(-0.36, -0.05, -0.25, -0.1, -0.12, -0.14);              // underside
-        C(0.0, -0.19, 0.15, -0.195, 0.28, -0.135);               // deep pleated throat
-        C(0.38, -0.1, 0.46, -0.055, 0.5, 0.0);                   // lower jaw
-        c.closePath();
-        c.fill(); c.stroke();
-
-        // mouth line, eye
-        c.beginPath(); M(0.5, 0.0); Q(0.42, -0.012, 0.27, -0.038); c.stroke();
-        c.beginPath(); c.arc(...B(0.255, -0.018), 0.0075, 0, TAU); c.stroke();
-        // knobs (tubercles) along the snout and jaw
-        for (let i = 0; i < 7; i++) {
-          const x = 0.31 + i * 0.026;
-          c.beginPath(); c.arc(...B(x, 0.088 - (x - 0.25) * 0.32 + 0.004), 0.0055, 0, TAU); c.stroke();
-        }
-        for (let i = 0; i < 4; i++) {
-          const x = 0.36 + i * 0.03;
-          c.beginPath(); c.arc(...B(x, -0.07 + (x - 0.36) * 0.55), 0.005, 0, TAU); c.stroke();
-        }
-        // throat pleats and the pale belly line
-        c.globalAlpha = a0 * 0.5;
-        c.beginPath();
-        for (let i = 0; i < 7; i++) { M(0.44 - i * 0.012, -0.055 - i * 0.014); Q(0.28, -0.1 - i * 0.012, 0.06 - i * 0.018, -0.13 - i * 0.004); }
-        M(0.05, -0.1); C(-0.08, -0.08, -0.22, -0.05, -0.34, -0.025);
-        c.stroke();
-        c.globalAlpha = a0;
-
-        // near flipper: very long, pale, with a scalloped leading edge
-        const root = [0.22, -0.12], tip = [-0.07, -0.44 + fs];
-        c.beginPath();
-        M(...root);
-        const n = 9;
-        for (let i = 1; i <= n; i++) {
-          const f = i / n;
-          const x = lerp(root[0], tip[0], f), yy = lerp(root[1], tip[1], f);
-          const bump = (i % 2 ? 0.012 : 0.004) * (1 - f * 0.6);
-          L(x + bump * 0.8, yy + bump * 0.5);
-        }
-        Q(-0.1, -0.39 + fs * 0.8, -0.02, -0.27);
-        Q(0.05, -0.17, 0.11, -0.135);
-        c.fill(); c.stroke();
-      }, 0.85);
-      if (p) o.bbox = [p.x - o.L * 0.6 * p.s, p.y - o.L * 0.16 * p.s, p.x + o.L * 0.6 * p.s, p.y + o.L * 0.44 * p.s];
-    },
-  };
-
   T.mountains = {
     trig: -1, sky: true, back: true,
     init(o, r) {
@@ -1319,11 +1219,7 @@ const World = (() => {
 
   function updateSky(dt) {
     const w = S.weather.cur;
-    sky.cloud -= dt; sky.birds -= dt; sky.mountains -= dt; sky.whale -= dt;
-    if (sky.whale < 0) {
-      if (!objects.some(o => o.type === 'whale')) spawn('whale', 0);
-      sky.whale = rnd(200, 380);
-    }
+    sky.cloud -= dt; sky.birds -= dt; sky.mountains -= dt;
     if (sky.cloud < 0) { spawn('cloud', cam.z + rnd(420, 620)); sky.cloud = rnd(18, 42) * (1 - w.rain * 0.5); }
     if (sky.birds < 0) { if (w.rain < 0.5) spawn('birds', 0); sky.birds = rnd(24, 55); }
     if (sky.mountains < 0) {
