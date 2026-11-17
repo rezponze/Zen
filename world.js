@@ -29,6 +29,29 @@ function hash2(i, j) {
 function pathX(z) {
   return 26 * Math.sin(z * 0.0029) + 9 * Math.sin(z * 0.0071 + 1.7);
 }
+// The ground rises in gentle steps: within every 650 m stretch there may be one
+// climb of 5-14 m over 170-290 m. It never descends, so the walk keeps ascending.
+const RAMP_EVERY = 650;
+const rampCache = [];
+const extraRamps = []; // e.g. the final climb to the grand gate
+function ramp(k) {
+  if (!rampCache[k]) {
+    const z0 = k * RAMP_EVERY + hash2(k, 912) * 250;
+    const on = k > 0 && hash2(k, 911) < 0.7;
+    rampCache[k] = { z0, z1: z0 + 170 + hash2(k, 913) * 120, rise: on ? 5 + hash2(k, 914) * 9 : 0 };
+  }
+  return rampCache[k];
+}
+const riseAt = (r, z) => r.rise * smooth(r.z0, r.z1, z);
+function groundH(z) {
+  if (z <= 0) return 0;
+  const K = Math.floor(z / RAMP_EVERY);
+  let h = 0;
+  for (let k = 1; k <= K; k++) h += riseAt(ramp(k), z);
+  for (const r of extraRamps) h += riseAt(r, z);
+  return h;
+}
+
 function pathDX(z) {
   return 26 * 0.0029 * Math.cos(z * 0.0029) + 9 * 0.0071 * Math.cos(z * 0.0071 + 1.7);
 }
@@ -57,7 +80,7 @@ const World = (() => {
   const S = {
     W: 1, H: 1, F: 1, cx: 0, hy: 0, t: 0,
     speed: 1.2, speedTarget: 1.2,
-    fade: 1, fadeTarget: 0.45, fadeTau: 3,
+    fade: 1, fadeTarget: 0.45, fadeTau: 3, climb: 0,
     fogFar: 520,
     weather: { name: 'clear', cur: { ...WEATHER.clear }, tgt: { ...WEATHER.clear }, next: 90 },
   };
@@ -75,7 +98,8 @@ const World = (() => {
     if (rz < 0.35) return null;
     const rx = dx * cam.cy - dz * cam.sy;
     const s = S.F / rz;
-    return { x: S.cx + rx * s, y: S.hy - (y - cam.y) * s, s, d: rz };
+    // y is height above the local ground, which rises as the path climbs
+    return { x: S.cx + rx * s, y: S.hy - (y + groundH(z) - cam.y) * s, s, d: rz };
   }
   function fogA(d) {
     const k = d / (S.fogFar * 0.42);
@@ -263,6 +287,52 @@ const World = (() => {
       billboard(ctx, o, o.x, 0, o.z, 2, 1, c => { c.fillStyle = BG; for (const s of o.st) drawStone(c, s.dx, 0, s.rad, s.sq, s.pts); });
     },
   };
+
+  function drawGrandTorii(c, lw, sway) {
+    // pillars with base sleeves
+    c.lineWidth = lw * 3.2;
+    c.beginPath();
+    c.moveTo(-2.62, 0); c.lineTo(-2.42, 4.75);
+    c.moveTo(2.62, 0); c.lineTo(2.42, 4.75);
+    c.stroke();
+    c.lineWidth = lw * 1.3;
+    c.beginPath();
+    for (const x of [-2.62, 2.62]) { c.rect(x - 0.3, 0, 0.6, 0.42); c.moveTo(x - 0.3, 0.3); c.lineTo(x + 0.3, 0.3); }
+    c.stroke();
+    // tie beam passing through the pillars, plaque, double upturned lintel
+    c.lineWidth = lw * 1.5;
+    c.beginPath();
+    c.moveTo(-3.35, 3.82); c.lineTo(3.35, 3.82);
+    c.moveTo(-3.35, 4.12); c.lineTo(3.35, 4.12);
+    c.moveTo(-3.35, 3.82); c.lineTo(-3.35, 4.12); c.moveTo(3.35, 3.82); c.lineTo(3.35, 4.12);
+    c.rect(-0.38, 4.2, 0.76, 0.62); c.rect(-0.3, 4.27, 0.6, 0.48);
+    c.moveTo(-4.05, 4.92); c.quadraticCurveTo(0, 4.62, 4.05, 4.92);
+    c.moveTo(-4.4, 5.38); c.quadraticCurveTo(0, 4.92, 4.4, 5.38);
+    c.moveTo(-4.4, 5.38); c.quadraticCurveTo(-4.25, 5.05, -4.05, 4.92);
+    c.moveTo(4.4, 5.38); c.quadraticCurveTo(4.25, 5.05, 4.05, 4.92);
+    c.moveTo(-4.6, 5.62); c.quadraticCurveTo(0, 5.08, 4.6, 5.62);
+    c.moveTo(-4.6, 5.62); c.lineTo(-4.4, 5.38); c.moveTo(4.6, 5.62); c.lineTo(4.4, 5.38);
+    c.stroke();
+    // shimenawa rope with hanging paper streamers
+    c.lineWidth = lw * 1.2;
+    c.beginPath();
+    c.moveTo(-2.45, 3.55); c.quadraticCurveTo(0, 2.95, 2.45, 3.55);
+    c.moveTo(-2.45, 3.42); c.quadraticCurveTo(0, 2.82, 2.45, 3.42);
+    for (let i = 1; i < 16; i++) {
+      const t = i / 16, x = lerp(-2.45, 2.45, t), y = 3.48 - 1.2 * t * (1 - t) * 1.0;
+      c.moveTo(x - 0.06, y + 0.07); c.lineTo(x + 0.06, y - 0.07);
+    }
+    c.stroke();
+    c.lineWidth = lw;
+    for (const x0 of [-1.3, -0.45, 0.45, 1.3]) {
+      const t = (x0 + 2.45) / 4.9, y0 = 3.42 - 1.2 * t * (1 - t);
+      const sw = Math.sin(S.t * 1.3 + x0 * 2) * 0.05 * (1 + sway);
+      c.beginPath();
+      c.moveTo(x0, y0);
+      for (let k = 1; k <= 4; k++) c.lineTo(x0 + (k % 2 ? 0.14 : 0) + sw * k * 0.5, y0 - k * 0.2);
+      c.stroke();
+    }
+  }
 
   T.gate = {
     trig: 22,
@@ -953,6 +1023,24 @@ const World = (() => {
     },
   };
 
+  // the grand gate at the end of a timed walk
+  T.grandgate = {
+    trig: -1,
+    init(o) { o.x = pathX(o.z); o.rang = false; o.arrived = false; },
+    update(o) {
+      const d = o.z - cam.z;
+      if (!o.rang && d < 45 && !o.disarmed) { o.rang = true; Sound.play('finale', 0, 1); }
+      if (!o.arrived && d < 1.5) { o.arrived = true; if (!o.disarmed && arriveHook) arriveHook(); }
+    },
+    alive(o) { return o.z - cam.z > -40; },
+    draw(ctx, o) {
+      billboard(ctx, o, o.x, 0, o.z, 7.6, 9.4, (c, lw) => {
+        c.scale(1.65, 1.65);
+        drawGrandTorii(c, lw / 1.65, S.weather.cur.wind);
+      });
+    },
+  };
+
   // ----- sky -----
   T.cloud = {
     trig: 150, sky: true,
@@ -1177,7 +1265,7 @@ const World = (() => {
   // ---------------- spawning ----------------
   // only natural things, plus the zen gates, the bridge and the bench
   const POOL = [
-    ['tree', 14], ['pine', 8], ['stones', 7], ['gate', 3], ['bench', 3], ['bridge', 2],
+    ['tree', 14], ['pine', 8], ['stones', 7], ['gate', 6], ['bench', 3], ['bridge', 2],
     ['deer', 7], ['horse', 5], ['fox', 4], ['fish', 2], ['butterflies', 4], ['pond', 4], ['grass', 6], ['river', 3],
   ];
   const LONG = new Set(['river', 'grass', 'bridge']);
@@ -1190,6 +1278,7 @@ const World = (() => {
   }
 
   function spawnAt(z) {
+    if (finale && z > finale.z - 240 && z < finale.z + 80) return;
     const busy = objects.some(o => LONG.has(o.type) && (o.zEnd || o.z) > z - 20);
     const pool = POOL.filter(([n]) => !recent.includes(n) && !(busy && LONG.has(n)));
     let tot = 0;
@@ -1198,6 +1287,12 @@ const World = (() => {
     for (const [n, w] of pool) { r -= w; if (r <= 0) { type = n; break; } }
     recent.push(type); if (recent.length > 3) recent.shift();
     const o = spawn(type, z);
+    // gates sometimes stand in a row you walk through, one after another
+    if (type === 'gate' && Math.random() < 0.45) {
+      const n = 2 + ((Math.random() * 4) | 0);
+      let gz = z;
+      for (let i = 0; i < n; i++) { gz += rnd(9, 14); spawn('gate', gz); }
+    }
     // deer and horses sometimes come in small families
     if ((type === 'deer' || type === 'horse') && Math.random() < 0.5) {
       const n = 1 + ((Math.random() * 2) | 0);
@@ -1249,6 +1344,46 @@ const World = (() => {
     const k = 1 - Math.exp(-dt / 22);
     for (const key in W.cur) W.cur[key] += (W.tgt[key] - W.cur[key]) * k;
     S.fogFar = lerp(560, 190, W.cur.mist);
+  }
+
+  // ---------------- the timed finale ----------------
+  // A grand gate placed so the walk reaches it when the chosen time runs out,
+  // up a last gentle climb through a quiet stretch flanked by blossom trees.
+  let finale = null, arriveHook = null;
+  function scheduleFinale(secs) {
+    cancelFinale();
+    const z = cam.z + 6.5 * secs;
+    const r = { z0: z - 300, z1: z - 30, rise: 12 };
+    extraRamps.push(r);
+    objects = objects.filter(o => T[o.type].sky || o.z < z - 240 || o.z > z + 80);
+    const gate = spawn('grandgate', z);
+    const flank = [];
+    for (const sd of [-1, 1]) {
+      for (const dz of [-9, -2]) {
+        const t = spawn('tree', z + dz);
+        t.side = sd; t.off = 6.5 + (dz < -5 ? 2 : 0); t.x = pathX(t.z) + sd * t.off;
+        t.blossom = true; t.passed = true;
+        flank.push(t);
+      }
+    }
+    finale = { z, r, gate, flank };
+  }
+  function cancelFinale() {
+    if (!finale) return;
+    if (finale.z - cam.z > S.fogFar + 50) {
+      // still out of sight: take it all away
+      extraRamps.splice(extraRamps.indexOf(finale.r), 1);
+      objects = objects.filter(o => o !== finale.gate && !finale.flank.includes(o));
+    } else {
+      finale.gate.disarmed = true; // already visible: it stays, as just a gate
+    }
+    finale = null;
+  }
+  function finaleUpdate() {
+    if (!finale || finale.gate.disarmed) return;
+    const d = finale.z - cam.z;
+    // slow to an unhurried walk for the last stretch
+    if (d < 110 && d > -40) S.speedTarget = lerp(2.0, 6.5, smooth(5, 110, d));
   }
 
   // ---------------- interaction ----------------
@@ -1424,6 +1559,31 @@ const World = (() => {
     }
   }
 
+  // faint contour lines across the ground wherever it rises, so a climb can be seen
+  function drawSlopes(ctx) {
+    const step = 9;
+    ctx.lineWidth = 0.9;
+    for (let z = Math.ceil((cam.z + 4) / step) * step; z < cam.z + S.fogFar * 0.8; z += step) {
+      const sl = (groundH(z + 4) - groundH(z - 4)) / 8;
+      if (sl < 0.004) continue;
+      const pc = project(pathX(z), 0, z);
+      if (!pc) continue;
+      const a = fogA(pc.d) * Math.min(1, sl * 14) * 0.3;
+      if (a < 0.006) continue;
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      let started = false;
+      const px = pathX(z);
+      for (let u = -70; u <= 70; u += 7) {
+        const zz = z + Math.sin(u * 0.05 + z * 0.01) * 1.2;
+        const p = project(px + u, 0, zz);
+        if (!p) { started = false; continue; }
+        if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    }
+  }
+
   function drawPath(ctx) {
     const hw = 1.7;
     let pl = null, pr = null, z = cam.z + 0.5, step = 0.5;
@@ -1486,8 +1646,12 @@ const World = (() => {
     gaze.y += (gaze.ty - gaze.y) * (1 - Math.exp(-dt * 1.4));
     cam.yaw = Math.atan(pathDX(cam.z + 14)) + gaze.x * 0.3;
     cam.cy = Math.cos(cam.yaw); cam.sy = Math.sin(cam.yaw);
-    cam.y = 1.4 + Math.sin(S.t * 1.7) * 0.015 * (S.speed / 6.5);
-    S.hy = S.H * 0.44 - gaze.y * S.H * 0.06;
+    cam.y = 1.4 + groundH(cam.z) + Math.sin(S.t * 1.7) * 0.015 * (S.speed / 6.5);
+    // look a little up the slope while climbing
+    const slope = (groundH(cam.z + 30) - groundH(cam.z)) / 30;
+    S.climb += (slope - S.climb) * (1 - Math.exp(-dt / 1.5));
+    S.hy = S.H * 0.44 - gaze.y * S.H * 0.06 + S.climb * S.F * 0.6;
+    finaleUpdate(dt);
 
     updateWeather(dt);
     while (nextZ < cam.z + SPAWN) { spawnAt(nextZ); nextZ += rnd(38, 85); }
@@ -1522,6 +1686,7 @@ const World = (() => {
     for (const o of objects) o.bbox = null;
     for (const o of objects) if (T[o.type].back) T[o.type].draw(ctx, o);
 
+    drawSlopes(ctx);
     drawGround(ctx);
     drawPath(ctx);
 
@@ -1554,6 +1719,10 @@ const World = (() => {
   return {
     S, init, resize, update, draw, tap, setGaze, setPointer, leavePointer,
     debugSpawn(type, ahead = 30) { return spawn(type, cam.z + ahead); },
+    scheduleFinale, cancelFinale,
+    setArriveHook(fn) { arriveHook = fn; },
+    get finale() { return finale; },
+    get climb() { return S.climb; },
     debugWeather(name) { S.weather.name = name; S.weather.tgt = { ...WEATHER[name] }; S.weather.next = 120; },
     get objects() { return objects; },
     get ripples() { return ripples; },

@@ -20,13 +20,17 @@
   resize();
   window.addEventListener('resize', resize);
   World.init();
+  // passing through the grand gate ends a timed walk: everything fades to white
+  World.setArriveHook(() => { if (state === 'walking' && minutes) startEnding(); });
 
   // ---------- session state ----------
-  let state = 'intro', minutes = 0, endAt = 0, endingSince = 0;
+  let state = 'intro', minutes = 0, endAt = 0, endingSince = 0, finaleSet = false;
 
   function setTimer(m) {
     minutes = m;
     endAt = m ? performance.now() + m * 60000 : 0;
+    finaleSet = false;
+    World.cancelFinale();
     timerBtns.forEach(b => b.classList.toggle('on', +b.dataset.m === m));
   }
   function begin() {
@@ -39,7 +43,7 @@
   function startEnding() {
     state = 'ending'; endingSince = performance.now();
     Sound.fadeTo(0, 24);
-    World.fadeTau = 7; World.fadeTarget = 1; World.speedTarget = 2.5;
+    World.fadeTau = 7; World.fadeTarget = 1; World.speedTarget = 2.0;
   }
   function finish() { state = 'ended'; endV.classList.add('show'); }
   function again() {
@@ -124,10 +128,15 @@
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (state === 'walking' && endAt && now > endAt) startEnding();
+    // two minutes before the chosen time, place the grand gate so the walk reaches it at the end
+    if (state === 'walking' && endAt && !finaleSet && now > endAt - 120000) {
+      World.scheduleFinale(Math.max(20, (endAt - now) / 1000));
+      finaleSet = true;
+    }
+    if (state === 'walking' && endAt && now > endAt + 90000) startEnding(); // safety net
     if (state === 'ending' && now - endingSince > 26000) finish();
     World.update(dt);
-    Sound.update(dt, World.weather.cur);
+    Sound.update(dt, World.weather.cur, World.climb);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     World.draw(ctx);
     requestAnimationFrame(frame);

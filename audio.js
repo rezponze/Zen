@@ -430,6 +430,14 @@ const Sound = (() => {
         [0, 2, 4].forEach((d, i) => pluck(hz(d, -1 + (i > 1 ? 1 : 0)), { gain: 0.055 * g, pan, decay: 2, when: i * 0.32 }));
         break;
       }
+      case 'finale': {
+        // arriving at the grand gate: a slow rising cascade of temple chimes over a wide swell
+        const d = PROG[CHAIN[modeIdx]][0];
+        swell([hz(d, -1), hz(d + 2, 0), hz(d + 4, 0), hz(d + 1, 1)], { gain: 0.05 * g, pan: 0, attack: 6, hold: 6, release: 12, cut: 1500 });
+        [0, 2, 4, 5, 7].forEach((s, i) => chime(hz(d + s, 0), { gain: 0.04 * g, pan: (i - 2) * 0.25, decay: 9, when: 1.2 + i * 1.6 }));
+        chime(hz(d, 1), { gain: 0.035 * g, pan: 0, decay: 12, when: 10 });
+        break;
+      }
       case 'gate': {
         chime(hz(0, 0), { gain: 0.045 * g, pan, decay: 7 });
         chime(hz(4, 0), { gain: 0.025 * g, pan, decay: 6, when: 0.9 });
@@ -527,7 +535,7 @@ const Sound = (() => {
   }
 
   // ---------- per-frame ----------
-  function update(dt, w) {
+  function update(dt, w, climb = 0) {
     if (!ctx || ctx.state !== 'running') return;
     clock += dt;
     const now = ctx.currentTime;
@@ -549,7 +557,8 @@ const Sound = (() => {
       wind.bp2.frequency.setTargetAtTime(650 + 700 * gust, now, 0.6);
       wind.pn.pan.setTargetAtTime(Math.sin(clock * 0.05) * 0.6, now, 0.5);
       rain.g.gain.setTargetAtTime(w.rain * 0.045, now, 0.8);
-      const cut = (720 + w.wind * 260 - w.mist * 220 - w.rain * 160) * BRIGHT[modeIdx];
+      // the pad opens up a little while the path climbs
+      const cut = (720 + w.wind * 260 - w.mist * 220 - w.rain * 160) * BRIGHT[modeIdx] * (1 + clamp(climb, 0, 0.08) * 6);
       pad.forEach((v, i) => {
         v.f.frequency.setTargetAtTime(cut * (1 + 0.3 * Math.sin(clock * 0.045 * (1 + i * 0.3) + i * 1.7)), now, 0.4);
         v.g.gain.setTargetAtTime(v.lvl * (0.7 + 0.3 * Math.sin(clock * 0.06 * (i + 1) + i)), now, 0.5);
