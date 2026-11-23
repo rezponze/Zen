@@ -37,6 +37,8 @@ const Sound = (() => {
   let modeIdx = 2, steps = MODES.penta, chordDeg = 0;
   let clock = 0, nextChord = 12, nextMode = 160, modTick = 0;
   let active = 0, muted = false;
+  let curPos = null; // world position of the sound being played, for HRTF panning
+  let modeBias = 2.5; // the time of day leans the drifting mode: night darker, dawn brighter
   const MAXV = 60;
 
   function midi(deg, oct = 0) {
@@ -184,9 +186,9 @@ const Sound = (() => {
   }
 
   function driftMode() {
+    // lean toward the mode that suits the time of day, but still wander
     let dir = R() < 0.5 ? -1 : 1;
-    if (modeIdx >= 4 && R() < 0.7) dir = -1; // don't linger in the darker modes
-    if (modeIdx <= 0) dir = 1;
+    if (Math.abs(modeBias - modeIdx) > 0.6 && R() < 0.75) dir = Math.sign(modeBias - modeIdx);
     modeIdx = clamp(modeIdx + dir, 0, CHAIN.length - 1);
     steps = MODES[CHAIN[modeIdx]];
     setChord(0, 2.4);
@@ -197,8 +199,17 @@ const Sound = (() => {
   function ok(n = 1) { return ctx && ctx.state === 'running' && active + n <= MAXV; }
 
   function voiceOut(node, pan, wet, life) {
-    const p = ctx.createStereoPanner();
-    p.pan.value = clamp(pan, -1, 1);
+    let p;
+    if (curPos) {
+      // a place in the world: HRTF so things sound where they are, and pass behind you
+      p = ctx.createPanner();
+      p.panningModel = 'HRTF'; p.distanceModel = 'inverse';
+      p.refDistance = 30; p.rolloffFactor = 0.3; p.maxDistance = 10000;
+      setXYZ(p, 'position', curPos.x, curPos.y, -curPos.z);
+    } else {
+      p = ctx.createStereoPanner();
+      p.pan.value = clamp(pan, -1, 1);
+    }
     node.connect(p); p.connect(dry);
     if (wet > 0) { const s = ctx.createGain(); s.gain.value = wet; p.connect(s); s.connect(send); }
     active++;
@@ -364,9 +375,13 @@ const Sound = (() => {
   }
 
   // ---------- encounters ----------
-  function play(kind, pan = 0, k = 1, idx = 0) {
+  function play(kind, pan = 0, k = 1, idx = 0, pos = null) {
     if (!ctx || ctx.state !== 'running') return;
     pan = clamp(pan, -0.9, 0.9);
+    curPos = pos;
+    try { voices(kind, pan, k, idx); } finally { curPos = null; }
+  }
+  function voices(kind, pan, k, idx) {
     const g = k;
     switch (kind) {
       case 'tree': {
@@ -411,8 +426,34 @@ const Sound = (() => {
         break;
       }
       case 'gate': {
-        chime(hz(0, 0), { gain: 0.045 * g, pan, decay: 7 });
-        chime(hz(4, 0), { gain: 0.025 * g, pan, decay: 6, when: 0.9 });
+        // gates in a row each ring a step higher: a slow rising phrase
+        chime(hz(idx, 0), { gain: 0.045 * g, pan, decay: 7 });
+        chime(hz(idx + 4, 0), { gain: 0.022 * g, pan, decay: 6, when: 0.9 });
+        break;
+      }
+      case 'lantern': {
+        chime(hz(4, 1), { gain: 0.022 * g, pan, decay: 7 });
+        bell(hz(pick([5, 7]), 1), { gain: 0.012 * g, pan, decay: 6, ratio: 2, index: 0.3, when: 1.4 });
+        swell([hz(2, 1)], { gain: 0.01 * g, pan, attack: 3, hold: 2, release: 6, type: 'sine' });
+        break;
+      }
+      case 'heron': {
+        // slow wingbeats, then a falling call
+        for (let i = 0; i < 4; i++) breath(330, { q: 1.4, dur: 0.5, gain: 0.03 * g, pan, sweep: 0.7, when: i * 0.42 });
+        bell(hz(4, 0), { gain: 0.025 * g, pan, decay: 2.5, ratio: 1.5, index: 1.4, when: 0.3 });
+        bell(hz(1, 0), { gain: 0.02 * g, pan, decay: 3, ratio: 1.5, index: 1.2, when: 0.75 });
+        break;
+      }
+      case 'monk': {
+        // someone sitting quietly: a low hum and a singing bowl
+        hum(hz(0, -1), { gain: 0.026 * g, pan, dur: 9, trem: 0.25 });
+        chime(hz(0, 0), { gain: 0.03 * g, pan, decay: 10, when: 1.2 });
+        break;
+      }
+      case 'breathe': {
+        // soft cue at each change of the breath (idx: 0 in, 1 hold, 2 out)
+        if (idx === 0) bell(hz(4, 1), { gain: 0.012 * g, pan: 0, decay: 4, ratio: 2, index: 0.25 });
+        else if (idx === 2) bell(hz(0, 1), { gain: 0.011 * g, pan: 0, decay: 5, ratio: 2, index: 0.25 });
         break;
       }
       case 'lamp': {
@@ -500,8 +541,11 @@ const Sound = (() => {
   }
 
   // ---------- per-frame ----------
-  function update(dt, w, climb = 0) {
+  function update(dt, w, climb = 0, env = {}) {
     if (!ctx || ctx.state !== 'running') return;
+    const night = env.night || 0, dawn = env.dawn || 0;
+    modeBias = 2.5 + night * 2.2 - dawn * 2.5;
+
     clock += dt;
     const now = ctx.currentTime;
 
@@ -522,8 +566,10 @@ const Sound = (() => {
       wind.bp2.frequency.setTargetAtTime(650 + 700 * gust, now, 0.6);
       wind.pn.pan.setTargetAtTime(Math.sin(clock * 0.05) * 0.6, now, 0.5);
       rain.g.gain.setTargetAtTime(w.rain * 0.045, now, 0.8);
+      // the pad swells with the breath when the guide is on
+      if (clock > 6) padBus.gain.setTargetAtTime(env.breath >= 0 ? 0.55 + 0.75 * env.breath : 1, now, 0.35);
       // the pad opens up a little while the path climbs
-      const cut = (720 + w.wind * 260 - w.mist * 220 - w.rain * 160) * BRIGHT[modeIdx] * (1 + clamp(climb, 0, 0.08) * 6);
+      const cut = (720 + w.wind * 260 - w.mist * 220 - w.rain * 160) * BRIGHT[modeIdx] * (1 + clamp(climb, 0, 0.08) * 6) * (1 - night * 0.3 + dawn * 0.15);
       pad.forEach((v, i) => {
         v.f.frequency.setTargetAtTime(cut * (1 + 0.3 * Math.sin(clock * 0.045 * (1 + i * 0.3) + i * 1.7)), now, 0.4);
         v.g.gain.setTargetAtTime(v.lvl * (0.7 + 0.3 * Math.sin(clock * 0.06 * (i + 1) + i)), now, 0.5);
@@ -537,13 +583,65 @@ const Sound = (() => {
     if (R() < dt * w.snow * 0.35) bell(hz(pick([0, 2, 4, 7]), 2), { gain: 0.012, pan: (R() - 0.5) * 1.4, decay: 5, ratio: 1.41, index: 0.5 });
   }
 
+  function setXYZ(node, k, x, y, z) {
+    if (node[k + 'X']) { node[k + 'X'].value = x; node[k + 'Y'].value = y; node[k + 'Z'].value = z; }
+    else if (k === 'position') node.setPosition(x, y, z);
+  }
+  // the listener walks with the camera (world z forward → audio -z)
+  function listen(x, z, yaw) {
+    if (!ctx) return;
+    const L = ctx.listener, fx = Math.sin(yaw), fz = -Math.cos(yaw);
+    setXYZ(L, 'position', x, 1.4, -z);
+    if (L.forwardX) { L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+    else L.setOrientation(fx, 0, fz, 0, 1, 0);
+  }
+
+  // very soft footsteps, tuned to the mode: stone tiles, wooden bridge, heavier on climbs, wetter in rain
+  let stepN = 0;
+  function step(surface, side, weight = 1, wet = 0) {
+    if (!ok(2)) return;
+    const t = ctx.currentTime + 0.01, wood = surface === 'wood';
+    const pan = side * 0.14;
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.value = (wood ? 480 : 1000) / Math.sqrt(weight); bp.Q.value = wood ? 4 : 1.1;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.022 * weight, t + 0.005);
+    g.gain.setTargetAtTime(0, t + 0.005, wood ? 0.045 : 0.025);
+    src.connect(bp); bp.connect(g);
+    voiceOut(g, pan, 0.2, 0.3);
+    src.start(t, R() * 3); src.stop(t + 0.3);
+    // a faint tone under each step, alternating root and fifth
+    const o = ctx.createOscillator(); o.type = wood ? 'triangle' : 'sine';
+    o.frequency.value = hz(stepN++ % 2 ? 4 : 0, wood ? -1 : 0) / (weight > 1.2 ? 2 : 1);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0, t);
+    og.gain.linearRampToValueAtTime((wood ? 0.014 : 0.008) * weight, t + 0.006);
+    og.gain.setTargetAtTime(0, t + 0.006, wood ? 0.12 : 0.07);
+    o.connect(og);
+    voiceOut(og, pan, 0.3, 0.6);
+    o.start(t); o.stop(t + 0.6);
+    if (wet > 0.25) {
+      const s2 = ctx.createBufferSource(); s2.buffer = noiseBuf;
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3200;
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0, t + 0.01);
+      g2.gain.linearRampToValueAtTime(0.01 * wet, t + 0.02);
+      g2.gain.setTargetAtTime(0, t + 0.02, 0.05);
+      s2.connect(hp); hp.connect(g2);
+      voiceOut(g2, pan, 0.3, 0.3);
+      s2.start(t, R() * 3); s2.stop(t + 0.3);
+    }
+  }
+
   function fadeTo(v, secs) { if (ctx) out.gain.setTargetAtTime(v, ctx.currentTime, Math.max(0.05, secs / 4)); }
   function setMuted(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.3); }
   function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
   function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
 
   return {
-    init, play, update, fadeTo, setMuted, suspend, resume,
+    init, play, update, fadeTo, setMuted, suspend, resume, listen, step,
     get muted() { return muted; },
     get mode() { return CHAIN[modeIdx]; },
   };

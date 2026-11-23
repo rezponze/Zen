@@ -85,6 +85,12 @@ const World = (() => {
     fade: 1, fadeTarget: 0.45, fadeTau: 3, climb: 0, fadeColor: BG,
     fogFar: 520,
     weather: { name: 'clear', cur: { ...WEATHER.clear }, tgt: { ...WEATHER.clear }, next: 90 },
+    // time of day: 0 dusk → night → dawn → golden day → dusk, over DAY seconds
+    tod: 0.02, night: 0, dawn: 0, sky: null,
+    // hold to linger: the walk eases to a stop while pressed
+    lingerT: 0, lingerK: 0, stepPh: 0, stepSide: 1,
+    // optional breathing guide
+    breath: { mode: null, t: 0, v: 0, phase: '', idx: -1, alpha: 0 },
   };
   const gaze = { x: 0, y: 0, tx: 0, ty: 0 };
   const pointer = { x: -1, y: -1, mouse: false, active: false };
@@ -109,6 +115,14 @@ const World = (() => {
   }
   const side = r => (r() < 0.5 ? -1 : 1);
   const panOf = o => (o.sx == null ? 0 : clamp((o.sx - S.cx) / S.cx, -1, 1) * 0.85);
+  // where a thing is, for spatial (HRTF) sound; null for things with no place (far ranges)
+  function posOf(o) {
+    if (o.type === 'mountains' || o.type === 'peak') return null;
+    const z = o.zEnd ? clamp(cam.z + 15, o.z, o.zEnd) : o.z;
+    const x = o.x || pathX(z) + (o.side || 0) * (o.off || 8);
+    return { x, y: o.y || 1.2, z };
+  }
+  const sing = (o, kind, k, idx = 0) => Sound.play(kind, panOf(o), k, idx, posOf(o));
 
   function bbNew() { return [1e9, 1e9, -1e9, -1e9]; }
   function bbAdd(b, x0, y0, x1, y1) {
@@ -239,14 +253,41 @@ const World = (() => {
       o.root.a = (r() - 0.5) * 0.08;
       o.ph = r() * TAU;
       o.blossom = r() < 0.3;
+      // a rare moment: someone sitting quietly under the tree
+      if (r() < 0.05 && o.off < 16) { o.monk = true; o.sound = 'monk'; }
     },
     draw(ctx, o) {
+      if (o.monk) gateGlow(ctx, o, o.x - o.side * 0.9, o.z - 0.6, 0.28);
       billboard(ctx, o, o.x, 0, o.z, 3.6, 7.5, (c, lw) => {
         const sway = 0.025 + S.weather.cur.wind * 0.1 + o.excite * 0.14;
         drawBranch(c, o.root, sway, o.ph, o.max, lw, o.blossom);
+        if (o.monk) drawSitter(c, -o.side * 0.9, lw, o.ph);
       });
     },
   };
+
+  // a figure sitting cross-legged, breathing slowly, with a faint halo
+  function drawSitter(c, x, lw, ph) {
+    const br = 1 + 0.02 * Math.sin(S.t * 0.75 + ph);
+    c.save();
+    c.translate(x, 0);
+    c.fillStyle = BG;
+    const g = c.globalAlpha;
+    c.globalAlpha = g * 0.35;
+    c.beginPath(); c.arc(0, 0.86 * br, 0.3, 0, TAU); c.stroke();
+    c.globalAlpha = g * 0.18;
+    c.beginPath(); c.arc(0, 0.86 * br, 0.42, 0, TAU); c.stroke();
+    c.globalAlpha = g;
+    // crossed legs
+    shape(c, [[-0.46, 0.04], [-0.3, 0.16], [0, 0.2], [0.3, 0.16], [0.46, 0.04], [0.2, -0.01], [-0.2, -0.01]]);
+    // torso, rising and falling with the breath
+    shape(c, [[-0.2, 0.14], [-0.23, 0.42 * br], [-0.19, 0.66 * br], [-0.07, 0.72 * br], [0.07, 0.72 * br], [0.19, 0.66 * br], [0.23, 0.42 * br], [0.2, 0.14]]);
+    // hands resting in the lap
+    c.beginPath(); c.ellipse(0, 0.2, 0.09, 0.045, 0, 0, TAU); c.fill(); c.stroke();
+    // head
+    c.beginPath(); c.arc(0, 0.86 * br, 0.105, 0, TAU); c.fill(); c.stroke();
+    c.restore();
+  }
 
   T.pine = {
     trig: 34, sound: 'pine',
@@ -347,7 +388,7 @@ const World = (() => {
     g.addColorStop(0, 'rgba(255,190,120,0.35)');
     g.addColorStop(0.4, 'rgba(240,150,80,0.12)');
     g.addColorStop(1, 'rgba(240,150,80,0)');
-    ctx.globalAlpha = a * (1 + o.excite);
+    ctx.globalAlpha = Math.min(1, a * (1 + o.excite + (o.lit || 0) * 1.3));
     ctx.fillStyle = g;
     ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
     ctx.fillStyle = BG;
@@ -357,8 +398,19 @@ const World = (() => {
     if (!p) return;
     const a = fogA(p.d);
     if (a < 0.01) return;
-    ctx.globalAlpha = a * 0.8;
-    ctx.lineWidth = screenLW(p, o) * 0.8;
+    const lit = o.lit || 0;
+    if (lit > 0.01) {
+      // the stone lights up from within as you come to it
+      const q = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([u, v]) => project(x + u, h, z + v));
+      if (q.every(Boolean)) {
+        ctx.globalAlpha = a * lit * 0.32;
+        ctx.fillStyle = 'rgb(255,186,110)';
+        ctx.beginPath(); q.forEach((P, i) => (i ? ctx.lineTo(P.x, P.y) : ctx.moveTo(P.x, P.y))); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = BG;
+      }
+    }
+    ctx.globalAlpha = Math.min(1, a * (0.8 + lit * 0.5));
+    ctx.lineWidth = screenLW(p, o) * (0.8 + lit * 0.6);
     ctx.beginPath();
     for (const y of [0, h]) {
       seg3(ctx, x - w, y, z - d, x + w, y, z - d); seg3(ctx, x + w, y, z - d, x + w, y, z + d);
@@ -370,7 +422,14 @@ const World = (() => {
 
   T.gate = {
     trig: 22,
-    init(o) { o.x = pathX(o.z); },
+    init(o) { o.x = pathX(o.z); o.lit = 0; o.row = 0; },
+    update(o, dt) {
+      const d = o.z - cam.z;
+      // lights up together with its bell; a row of gates lights one by one
+      if (d < T.gate.trig) o.lit = Math.min(1, o.lit + dt * 1.6);
+      // a rare moment: a paper lantern drifts up from a gate far ahead
+      if (!o.lchk && d < 130) { o.lchk = true; if (Math.random() < 0.1) { const l = spawn('lantern', o.z + 0.5); l.x = o.x + rnd(-0.8, 0.8); } }
+    },
     draw(ctx, o) {
       gateGlow(ctx, o, o.x, o.z, 1);
       platform(ctx, o, o.x, o.z, 3.4, 1.3, 0.35);
@@ -960,8 +1019,22 @@ const World = (() => {
       o.reeds = [];
       const n = 5 + ((r() * 6) | 0);
       for (let i = 0; i < n; i++) { const th = r() * TAU; o.reeds.push({ x: Math.cos(th) * o.R * 1.02, z: Math.sin(th) * o.R * 0.8, h: 0.6 + r() * 1.0, ph: r() * TAU }); }
+      // a rare moment: a heron standing at the water's edge
+      if (r() < 0.14) o.heron = { x: -o.side * o.R * 0.55, z: -o.R * 0.55, dir: side(r), look: 0, ph: r() * TAU };
+    },
+    flee(o) {
+      const h = o.heron;
+      if (!h) return;
+      o.heron = null;
+      const f = spawn('heron', o.z + h.z);
+      f.x = o.x + h.x; f.dir = o.side; // away from the path
+      sing(f, 'heron', 0.9);
     },
     update(o, dt) {
+      if (o.heron) {
+        o.heron.look = Math.sin(S.t * 0.4 + o.heron.ph);
+        if (o.z - cam.z < 28) T.pond.flee(o);
+      }
       if (Math.random() < dt * (0.35 + S.weather.cur.rain * 3)) {
         const th = Math.random() * TAU, rr = Math.sqrt(Math.random()) * 0.7;
         o.rip.push({ x: Math.cos(th) * o.R * rr, z: Math.sin(th) * o.R * 0.8 * rr, age: 0, max: 0.5 + Math.random() * 1.1 });
@@ -969,7 +1042,7 @@ const World = (() => {
       for (const q of o.rip) q.age += dt;
       o.rip = o.rip.filter(q => q.age < 3);
     },
-    touch(o) { for (let i = 0; i < 3; i++) o.rip.push({ x: 0, z: 0, age: -i * 0.4, max: o.R * 0.75 }); },
+    touch(o) { for (let i = 0; i < 3; i++) o.rip.push({ x: 0, z: 0, age: -i * 0.4, max: o.R * 0.75 }); T.pond.flee(o); },
     draw(ctx, o) {
       const p = project(o.x, 0, o.z);
       if (!p) return;
@@ -1000,6 +1073,14 @@ const World = (() => {
         seg3(ctx, o.x + rd.x, 0, o.z + rd.z, o.x + rd.x + sw, rd.h, o.z + rd.z, b);
       }
       ctx.stroke();
+      const h = o.heron;
+      if (h) {
+        const ph = project(o.x + h.x, 0, o.z + h.z);
+        if (ph) {
+          stamp(ctx, o, ph, 1, c => { c.fillStyle = BG; c.scale(h.dir * 1.1, 1.1); c.lineWidth /= 1.1; drawHeronStanding(c, h.look); });
+          bbAdd(b, ph.x - 0.6 * ph.s, ph.y - 1.7 * ph.s, ph.x + 0.6 * ph.s, ph.y);
+        }
+      }
       bbSet(o, b);
     },
   };
@@ -1102,6 +1183,97 @@ const World = (() => {
     },
   };
 
+  // ----- rare moments -----
+  // a paper lantern rising slowly from a gate
+  T.lantern = {
+    trig: -1, sky: true, sound: 'lantern',
+    init(o, r) { o.x = pathX(o.z); o.y = 2.2; o.vy = 0.75 + r() * 0.35; o.life = 0; o.dur = 70; o.ph = r() * TAU; },
+    update(o, dt) {
+      if (!o.sang) { o.sang = true; sing(o, 'lantern', 0.8); }
+      o.life += dt;
+      o.y += o.vy * dt * smooth(0, 4, o.life);
+      o.x += (0.25 + S.weather.cur.wind * 1.4) * dt;
+    },
+    alive(o) { return o.life < o.dur && o.z - cam.z > -2; },
+    draw(ctx, o) {
+      const p = project(o.x, o.y, o.z);
+      if (!p) return;
+      const a = fogA(p.d) * smooth(0, 3, o.life) * (1 - smooth(o.dur - 10, o.dur, o.life));
+      if (a < 0.004) return;
+      const fl = 0.85 + 0.15 * Math.sin(S.t * 7 + o.ph) * Math.sin(S.t * 3.1);
+      const r = Math.max(10, 2.4 * p.s);
+      const g = ctx.createRadialGradient(p.x, p.y - 0.35 * p.s, 0, p.x, p.y - 0.35 * p.s, r);
+      g.addColorStop(0, 'rgba(255,200,130,0.5)'); g.addColorStop(0.3, 'rgba(250,160,80,0.16)'); g.addColorStop(1, 'rgba(250,160,80,0)');
+      ctx.globalAlpha = a * fl; ctx.fillStyle = g;
+      ctx.fillRect(p.x - r, p.y - 0.35 * p.s - r, r * 2, r * 2);
+      ctx.fillStyle = BG;
+      const sw = Math.sin(S.t * 0.9 + o.ph) * 0.06;
+      billboard(ctx, o, o.x, o.y, o.z, 0.5, 0.9, c => {
+        c.rotate(sw);
+        c.fillStyle = `rgba(255,190,120,${0.32 * fl})`;
+        c.beginPath();
+        c.moveTo(-0.2, 0.04); c.bezierCurveTo(-0.34, 0.2, -0.34, 0.52, -0.2, 0.68);
+        c.lineTo(0.2, 0.68); c.bezierCurveTo(0.34, 0.52, 0.34, 0.2, 0.2, 0.04); c.closePath();
+        c.fill(); c.stroke();
+        c.beginPath();
+        for (const y of [0.2, 0.36, 0.52]) { const w = 0.3 - Math.abs(y - 0.36) * 0.4; c.moveTo(-w, y); c.quadraticCurveTo(0, y - 0.03, w, y); }
+        c.moveTo(-0.16, 0.68); c.lineTo(-0.16, 0.74); c.lineTo(0.16, 0.74); c.lineTo(0.16, 0.68);
+        c.moveTo(-0.15, 0.04); c.lineTo(-0.15, -0.01); c.lineTo(0.15, -0.01); c.lineTo(0.15, 0.04);
+        c.stroke();
+        c.fillStyle = `rgba(255,235,190,${fl})`;
+        c.beginPath(); c.ellipse(0, 0.14, 0.035, 0.06, 0, 0, TAU); c.fill();
+      }, 1 * smooth(0, 3, o.life) * (1 - smooth(o.dur - 10, o.dur, o.life)));
+    },
+  };
+
+  // a heron lifting off a pond, slow wingbeats, flying away from the path
+  const HERON_BODY = [[0.32, 0.04], [0.12, 0.1], [-0.18, 0.08], [-0.46, 0.02], [-0.2, -0.05], [0.1, -0.07]];
+  function thick(c, pts, m) { const w = c.lineWidth; c.lineWidth = w * m; curve(c, pts); c.lineWidth = w; }
+  function drawHeronFlying(c, flap) {
+    const w = Math.sin(flap);
+    // far wing
+    c.save(); c.globalAlpha *= 0.55;
+    shape(c, [[0.12, 0.07], [-0.05, 0.1 + 0.75 * w], [-0.42, 0.1 + 0.7 * w], [-0.22, 0.06]]);
+    c.restore();
+    // legs trailing behind
+    c.beginPath(); c.moveTo(-0.38, 0.0); c.lineTo(-1.0, -0.04); c.moveTo(-0.36, -0.02); c.lineTo(-0.98, -0.08); c.stroke();
+    shape(c, HERON_BODY);
+    // neck folded back in an S, long beak
+    thick(c, [[0.3, 0.04], [0.4, -0.04], [0.47, 0.03]], 2.2);
+    c.beginPath(); c.ellipse(0.5, 0.05, 0.06, 0.04, 0, 0, TAU); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(0.55, 0.05); c.lineTo(0.78, 0.02); c.stroke();
+    // near wing, broad and fingered
+    const tip = [-0.5, 0.1 + 1.0 * w];
+    shape(c, [[0.16, 0.08], [0.0, 0.12 + 0.9 * w], tip, [-0.62, 0.08 + 0.95 * w], [-0.3, 0.05]]);
+    facets(c, [[0.16, 0.08], [0.0, 0.12 + 0.9 * w], tip, [-0.3, 0.05]], 0.35);
+  }
+  function drawHeronStanding(c, look) {
+    c.beginPath(); c.moveTo(-0.02, 0); c.lineTo(0.0, 0.62); c.moveTo(0.09, 0); c.lineTo(0.05, 0.62); c.stroke();
+    shape(c, [[0.24, 0.96], [0.1, 0.8], [-0.12, 0.64], [-0.32, 0.56], [-0.44, 0.5], [-0.3, 0.64], [-0.04, 0.86], [0.14, 0.98]]);
+    thick(c, [[0.2, 0.95], [0.29, 1.14], [0.19, 1.3], [0.26, 1.46]], 2.2);
+    c.beginPath(); c.ellipse(0.27, 1.48, 0.065, 0.045, 0, 0, TAU); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(0.32, 1.48); c.lineTo(0.55, 1.44 + look * 0.06);
+    c.moveTo(0.22, 1.5); c.lineTo(0.08, 1.46); c.stroke();
+  }
+  T.heron = {
+    trig: -1, sky: true, sound: 'heron',
+    init(o, r) { o.dir = 1; o.life = 0; o.flap = 0; o.vx = 0; o.vy = 0; o.y = 0.2; o.ph = r() * TAU; },
+    update(o, dt) {
+      o.life += dt;
+      const k = smooth(0, 3, o.life);
+      o.flap += dt * lerp(5.5, 3.2, k);
+      o.vx = lerp(1.5, 5, k); o.vy = lerp(2.2, 1.0, k) * (1 - smooth(10, 20, o.life));
+      o.x += o.dir * o.vx * dt; o.y += o.vy * dt; o.z += 1.6 * dt;
+    },
+    alive(o) { return o.life < 40; },
+    draw(ctx, o) {
+      billboard(ctx, o, o.x, o.y, o.z, 1.1, 0.9, (c, lw) => {
+        c.scale(o.dir * 1.15, 1.15); c.lineWidth = lw / 1.15;
+        drawHeronFlying(c, o.flap);
+      });
+    },
+  };
+
   // ----- sky -----
   T.cloud = {
     trig: 150, sky: true,
@@ -1153,8 +1325,8 @@ const World = (() => {
     update(o, dt) {
       o.x += o.dir * o.v * dt; o.z += o.vz * dt; o.life -= dt;
       for (const m of o.m) { m.dy += m.vy * dt; m.vy *= Math.exp(-dt * 0.7); }
-      if (!o.passed && Math.abs(o.x - pathX(o.z)) < 35) { o.passed = true; Sound.play('birds', panOf(o), 0.75); }
-      else if (o.passed && Math.random() < dt * 0.05) Sound.play('birds', panOf(o), 0.45);
+      if (!o.passed && Math.abs(o.x - pathX(o.z)) < 35) { o.passed = true; sing(o, 'birds', 0.75); }
+      else if (o.passed && Math.random() < dt * 0.05) sing(o, 'birds', 0.45);
     },
     alive(o) { return o.life > 0 && o.z - cam.z > -5; },
     touch(o) { for (const m of o.m) { m.vy = 2.5 + Math.random() * 3.5; m.rate *= 1.15; } },
@@ -1316,7 +1488,7 @@ const World = (() => {
     if (type === 'gate' && Math.random() < 0.45) {
       const n = 2 + ((Math.random() * 4) | 0);
       let gz = z;
-      for (let i = 0; i < n; i++) { gz += rnd(9, 14); spawn('gate', gz); }
+      for (let i = 0; i < n; i++) { gz += rnd(9, 14); spawn('gate', gz).row = i + 1; }
     }
     // deer and horses sometimes come in small families
     if ((type === 'deer' || type === 'horse') && Math.random() < 0.5) {
@@ -1416,7 +1588,7 @@ const World = (() => {
     o.excite = 1;
     const spec = T[o.type];
     if (spec.touch) spec.touch(o);
-    Sound.play(spec.sound || o.type, panOf(o), strong ? 1 : 0.85, (Math.random() * 4) | 0);
+    sing(o, o.sound || spec.sound || o.type, strong ? 1 : 0.85, (Math.random() * 4) | 0);
     const b = o.bbox;
     if (b) {
       const w = clamp((b[2] - b[0]) * 0.6, 40, 170);
@@ -1466,7 +1638,7 @@ const World = (() => {
     if (rainP.length > nr) rainP.length = nr;
     while (snowP.length < ns) snowP.push({ x: Math.random() * S.W, y: -Math.random() * S.H, k: Math.random(), ph: Math.random() * TAU });
     if (snowP.length > ns) snowP.length = ns;
-    const wx = (w.wind * 160 + 30);
+    const wx = (w.wind * 160 + 30) * 0.35;
     for (const p of rainP) {
       p.y += (520 + p.k * 620) * dt; p.x += wx * (0.4 + p.k) * dt - dyaw * S.F * (0.3 + p.k * 0.7);
       if (p.y > S.H + 30) { p.y = -Math.random() * 60; p.x = Math.random() * (S.W + 200) - 100; }
@@ -1479,10 +1651,10 @@ const World = (() => {
     }
     // splashes on the ground near you
     if (w.rain > 0.05) {
-      let n = w.rain * 26 * dt;
+      let n = w.rain * 44 * dt;
       while (n > 0) {
         if (Math.random() < n) {
-          const z = cam.z + rnd(2, 26), x = pathX(z) + rnd(-9, 9);
+          const z = cam.z + rnd(2, 30), x = pathX(z) + (Math.random() < 0.65 ? rnd(-2.3, 2.3) : rnd(-9, 9));
           splashes.push({ x, z, age: 0 });
         }
         n -= 1;
@@ -1502,9 +1674,9 @@ const World = (() => {
     const w = S.weather.cur;
     if (rainP.length) {
       ctx.lineWidth = 0.8;
-      const vx = (w.wind * 160 + 30);
+      const vx = (w.wind * 160 + 30) * 0.35;
       for (const band of [0, 1]) {
-        ctx.globalAlpha = band ? 0.2 : 0.1;
+        ctx.globalAlpha = band ? 0.26 : 0.12;
         ctx.beginPath();
         for (const p of rainP) {
           if ((p.k > 0.5 ? 1 : 0) !== band) continue;
@@ -1519,9 +1691,11 @@ const World = (() => {
       for (const s of splashes) {
         const k = s.age / 0.7, p = project(s.x, 0, s.z);
         if (!p) continue;
-        ctx.globalAlpha = (1 - k) * 0.35 * fogA(p.d);
-        const r = (0.05 + k * 0.22) * p.s;
-        ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.3, 0, 0, TAU); ctx.stroke();
+        ctx.globalAlpha = (1 - k) * 0.45 * fogA(p.d);
+        const r = (0.05 + k * 0.26) * p.s, r2 = Math.max(0, k - 0.3) * 0.26 * p.s;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.3, 0, 0, TAU);
+        if (r2 > 0.5) { ctx.moveTo(p.x + r2, p.y); ctx.ellipse(p.x, p.y, r2, r2 * 0.3, 0, 0, TAU); }
+        ctx.stroke();
       }
     }
     if (snowP.length) {
@@ -1678,19 +1852,25 @@ const World = (() => {
     S.t += dt;
     S.speed += (S.speedTarget - S.speed) * (1 - Math.exp(-dt / 4));
     S.fade += (S.fadeTarget - S.fade) * (1 - Math.exp(-dt / S.fadeTau));
+    updateTime(dt);
+    S.lingerK += (S.lingerT - S.lingerK) * (1 - Math.exp(-dt / 0.8));
+    const v = S.speed * (1 - S.lingerK);
 
-    cam.z += S.speed * dt;
+    cam.z += v * dt;
     cam.x = pathX(cam.z);
     gaze.x += (gaze.tx - gaze.x) * (1 - Math.exp(-dt * 1.4));
     gaze.y += (gaze.ty - gaze.y) * (1 - Math.exp(-dt * 1.4));
     cam.yaw = Math.atan(pathDX(cam.z + 14)) + gaze.x * 0.3;
     cam.cy = Math.cos(cam.yaw); cam.sy = Math.sin(cam.yaw);
-    cam.y = 1.4 + groundH(cam.z) + Math.sin(S.t * 1.7) * 0.015 * (S.speed / 6.5);
+    cam.y = 1.4 + groundH(cam.z) + Math.sin(S.t * 1.7) * 0.015 * (v / 6.5);
     // look a little up the slope while climbing
     const slope = (groundH(cam.z + 30) - groundH(cam.z)) / 30;
     S.climb += (slope - S.climb) * (1 - Math.exp(-dt / 1.5));
     S.hy = S.H * 0.44 - gaze.y * S.H * 0.06 + S.climb * S.F * 0.6;
     finaleUpdate(dt);
+    Sound.listen(cam.x, cam.z, cam.yaw);
+    footsteps(dt, v);
+    updateBreath(dt);
 
     updateWeather(dt);
     while (nextZ < cam.z + SPAWN) { spawnAt(nextZ); nextZ += rnd(38, 85); }
@@ -1701,14 +1881,198 @@ const World = (() => {
       const spec = T[o.type];
       if (spec.update) spec.update(o, dt);
       o.excite *= Math.exp(-dt * 1.1);
-      if (spec.trig > 0 && !o.passed && o.z - cam.z < spec.trig) { o.passed = true; Sound.play(spec.sound || o.type, panOf(o), 0.7); }
+      if (spec.trig > 0 && !o.passed && o.z - cam.z < spec.trig) { o.passed = true; sing(o, o.sound || spec.sound || o.type, 0.7, o.row || 0); }
     }
     objects = objects.filter(o => { const spec = T[o.type]; return spec.alive ? spec.alive(o) : (o.zEnd || o.z) - cam.z > -6; });
 
     if (pointer.active && pointer.mouse) hover(pointer.x, pointer.y);
     updateParticles(dt);
+    updateFlies(dt);
     for (const r of ripples) r.age += dt;
     ripples = ripples.filter(r => r.age < r.life);
+  }
+
+  // ---------------- time of day ----------------
+  // A slow day: dusk → night → dawn → golden day → dusk. A 20 minute walk is dusk to dawn.
+  const DAY = 1800;
+  const SKY_KEYS = [
+    [0.0, { top: [18, 12, 8], mid: [37, 24, 16], hor: [74, 47, 27], g0: [46, 30, 19], glow: 0.55, gc: [255, 196, 130] }], // dusk
+    [0.17, { top: [6, 6, 12], mid: [12, 11, 20], hor: [36, 27, 34], g0: [26, 19, 18], glow: 0.22, gc: [225, 185, 150] }], // night
+    [0.45, { top: [5, 5, 11], mid: [11, 10, 19], hor: [34, 25, 33], g0: [25, 18, 18], glow: 0.2, gc: [225, 185, 150] }],
+    [0.6, { top: [34, 28, 40], mid: [88, 58, 52], hor: [196, 132, 90], g0: [66, 44, 30], glow: 0.9, gc: [255, 222, 175] }], // dawn
+    [0.76, { top: [28, 20, 14], mid: [58, 38, 24], hor: [112, 74, 44], g0: [52, 35, 22], glow: 0.7, gc: [255, 205, 145] }], // golden day
+    [1.0, null],
+  ];
+  SKY_KEYS[SKY_KEYS.length - 1][1] = SKY_KEYS[0][1];
+  function skyAt(t) {
+    let i = 0;
+    while (i < SKY_KEYS.length - 2 && t > SKY_KEYS[i + 1][0]) i++;
+    const [t0, A] = SKY_KEYS[i], [t1, B] = SKY_KEYS[i + 1];
+    const k = smooth(t0, t1, t), out = {};
+    for (const key in A) out[key] = Array.isArray(A[key]) ? A[key].map((v, j) => lerp(v, B[key][j], k)) : lerp(A[key], B[key], k);
+    return out;
+  }
+  function updateTime(dt) {
+    S.tod = (S.tod + dt / DAY) % 1;
+    const t = S.tod;
+    S.night = smooth(0.07, 0.2, t) * (1 - smooth(0.46, 0.58, t));
+    S.dawn = smooth(0.5, 0.6, t) * (1 - smooth(0.64, 0.76, t));
+    S.sky = skyAt(t);
+  }
+
+  // stars and a thin moon, fixed in the sky as you turn
+  const STARS = [];
+  for (let i = 0; i < 190; i++) STARS.push({ az: rnd(-Math.PI, Math.PI), el: 0.03 + Math.pow(Math.random(), 1.4) * 1.0, b: Math.random(), ph: rnd(0, TAU) });
+  const MOON = { az: 0.42, el: 0.3 };
+  const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+  function drawStars(ctx) {
+    const n = S.night * (1 - S.weather.cur.mist * 0.85) + S.dawn * 0.15;
+    if (n < 0.01) return;
+    ctx.fillStyle = '#ffe9c4';
+    for (const s of STARS) {
+      const rel = wrapA(s.az - cam.yaw);
+      if (Math.abs(rel) > 1.2) continue;
+      const x = S.cx + Math.tan(rel) * S.F, y = S.hy - Math.tan(s.el) * S.F * 0.8;
+      if (y < -4 || x < -4 || x > S.W + 4) continue;
+      const tw = 0.65 + 0.35 * Math.sin(S.t * (0.8 + s.b * 2.2) + s.ph);
+      ctx.globalAlpha = n * (0.2 + 0.8 * s.b * s.b) * tw * smooth(0.03, 0.14, s.el);
+      if (s.b > 0.93) {
+        ctx.fillRect(x - 0.5, y - 3, 1, 6); ctx.fillRect(x - 3, y - 0.5, 6, 1);
+      } else ctx.fillRect(x, y, s.b > 0.6 ? 2 : 1, s.b > 0.6 ? 2 : 1);
+    }
+    const rel = wrapA(MOON.az - cam.yaw);
+    if (Math.abs(rel) < 1.2) {
+      const x = S.cx + Math.tan(rel) * S.F, y = S.hy - Math.tan(MOON.el) * S.F * 0.8, r = Math.max(9, S.F * 0.022);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 6);
+      g.addColorStop(0, 'rgba(255,225,180,0.16)'); g.addColorStop(1, 'rgba(255,225,180,0)');
+      ctx.globalAlpha = n; ctx.fillStyle = g; ctx.fillRect(x - r * 6, y - r * 6, r * 12, r * 12);
+      ctx.globalAlpha = n * 0.25; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = n * 0.85; ctx.fillStyle = '#ffe2b4';
+      ctx.beginPath();
+      for (let i = 0; i <= 20; i++) { const th = -Math.PI / 2 + (i / 20) * Math.PI; ctx.lineTo(x + r * Math.cos(th), y + r * Math.sin(th)); }
+      for (let i = 20; i >= 0; i--) { const th = -Math.PI / 2 + (i / 20) * Math.PI; ctx.lineTo(x + r * 0.3 * Math.cos(th), y + r * Math.sin(th)); }
+      ctx.fill();
+    }
+    ctx.fillStyle = BG;
+  }
+
+  // fireflies at night, gathering by trees and ponds
+  const flies = [];
+  function newFly(first) {
+    const z = cam.z + (first ? rnd(3, 70) : rnd(40, 75));
+    let ax = pathX(z) + (Math.random() < 0.5 ? -1 : 1) * rnd(3, 16), az = z;
+    if (Math.random() < 0.6) {
+      const near = objects.filter(o => (o.type === 'tree' || o.type === 'pine' || o.type === 'pond') && o.z > cam.z + 3 && o.z < cam.z + 80);
+      if (near.length) { const o = near[(Math.random() * near.length) | 0]; ax = o.x + rnd(-3, 3); az = o.z + rnd(-3, 3); }
+    }
+    return { ax, az, ay: rnd(0.3, 2.3), ph: rnd(0, TAU), w1: rnd(0.15, 0.4), w2: rnd(0.3, 0.8), rx: rnd(0.4, 1.6), blink: rnd(0.35, 0.8), x: ax, y: 1, z: az };
+  }
+  function updateFlies(dt) {
+    const n = Math.round(S.night * 46 * (1 - S.weather.cur.rain * 0.8));
+    while (flies.length < n) flies.push(newFly(true));
+    if (flies.length > n && Math.random() < dt * 4) flies.pop();
+    for (let i = 0; i < flies.length; i++) {
+      let f = flies[i];
+      if (f.az - cam.z < 1) f = flies[i] = newFly(false);
+      f.x = f.ax + Math.sin(S.t * f.w1 + f.ph) * f.rx + Math.sin(S.t * f.w2 * 1.7 + f.ph * 2) * f.rx * 0.4;
+      f.y = f.ay + Math.sin(S.t * f.w2 + f.ph * 1.3) * 0.35;
+      f.z = f.az + Math.cos(S.t * f.w1 * 0.8 + f.ph) * f.rx;
+    }
+  }
+  function drawFlies(ctx) {
+    if (!flies.length) return;
+    const k = Math.min(1, S.night * 1.5), swell = 0.8 + 0.2 * Math.sin((S.t * TAU) / 8);
+    for (const f of flies) {
+      const p = project(f.x, f.y, f.z);
+      if (!p) continue;
+      const pulse = 0.12 + 0.88 * Math.pow(Math.max(0, Math.sin(S.t * f.blink * 2.4 + f.ph)), 4) * swell;
+      const a = fogA(p.d) * k * pulse;
+      if (a < 0.01) continue;
+      const r = Math.max(1.1, 0.03 * p.s);
+      ctx.globalAlpha = a * 0.16; ctx.fillStyle = '#ffc870';
+      ctx.beginPath(); ctx.arc(p.x, p.y, r * 6, 0, TAU); ctx.fill();
+      ctx.globalAlpha = a; ctx.fillStyle = '#fff0c4';
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
+    }
+    ctx.fillStyle = BG;
+  }
+
+  // mist as drifting horizontal scan lines across the low ground
+  function drawMist(ctx) {
+    const k = smooth(0.15, 0.8, S.weather.cur.mist);
+    if (k < 0.01) return;
+    ctx.lineWidth = 1;
+    const n = 16, span = 340;
+    for (let i = 0; i < n; i++) {
+      const f = i / n;
+      const y = S.hy - S.H * 0.04 + Math.pow(f, 1.5) * S.H * 0.46 + Math.sin(S.t * 0.2 + i) * 3;
+      ctx.globalAlpha = k * 0.12 * (1 - f * 0.6);
+      const drift = S.t * (6 + i * 2.5) * (i % 2 ? 1 : -1) + i * 137;
+      const off = ((drift % span) + span) % span - span;
+      const l1 = 60 + hash2(i, 3) * 150, gap = 20 + hash2(i, 4) * 60, l2 = 20 + hash2(i, 5) * 60;
+      ctx.beginPath();
+      for (let x = off; x < S.W; x += span) {
+        ctx.moveTo(x, y); ctx.lineTo(x + l1, y);
+        ctx.moveTo(x + l1 + gap, y); ctx.lineTo(x + l1 + gap + l2, y);
+      }
+      ctx.stroke();
+    }
+  }
+
+  // ---------------- breathing guide ----------------
+  const BREATHS = {
+    box: [['in', 4], ['hold', 4], ['out', 4], ['hold', 4]],
+    '478': [['in', 4], ['hold', 7], ['out', 8]],
+  };
+  function updateBreath(dt) {
+    const B = S.breath;
+    B.alpha += ((B.mode ? 1 : 0) - B.alpha) * (1 - Math.exp(-dt / 1.2));
+    if (!B.mode) { B.v *= Math.exp(-dt); return; }
+    const pat = BREATHS[B.mode], total = pat.reduce((a, p) => a + p[1], 0);
+    B.t = (B.t + dt) % total;
+    let t = B.t, i = 0;
+    while (t > pat[i][1]) { t -= pat[i][1]; i++; }
+    const [name, dur] = pat[i], u = t / dur, ease = 0.5 - 0.5 * Math.cos(Math.PI * u);
+    B.phase = name; B.u = t;
+    if (name === 'in') B.v = ease; else if (name === 'out') B.v = 1 - ease;
+    else B.v = pat[(i + pat.length - 1) % pat.length][0] === 'in' ? 1 : 0;
+    if (i !== B.idx) { B.idx = i; Sound.play('breathe', 0, 1, name === 'in' ? 0 : name === 'out' ? 2 : 1); }
+  }
+  function drawBreath(ctx) {
+    const B = S.breath;
+    if (B.alpha < 0.01) return;
+    const x = vanishX(), y = S.hy, R0 = Math.min(S.W, S.H), rMax = R0 * 0.13;
+    const r = R0 * (0.035 + 0.095 * B.v);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 1.6);
+    g.addColorStop(0, 'rgba(255,205,145,0.18)'); g.addColorStop(1, 'rgba(255,205,145,0)');
+    ctx.globalAlpha = B.alpha; ctx.fillStyle = g; ctx.fillRect(x - r * 1.6, y - r * 1.6, r * 3.2, r * 3.2);
+    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = B.alpha * 0.6; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = B.alpha * 0.22; ctx.beginPath(); ctx.arc(x, y, r * 0.66, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = B.alpha * 0.12; ctx.beginPath(); ctx.arc(x, y, rMax, 0, TAU); ctx.stroke();
+    if (B.mode) {
+      ctx.globalAlpha = B.alpha * 0.55 * smooth(0, 0.7, B.u || 0);
+      ctx.fillStyle = INK;
+      ctx.font = '300 10px "Helvetica Neue", Helvetica, Arial, sans-serif';
+      ctx.textAlign = 'center';
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
+      ctx.fillText(B.phase, x + 2, y + rMax + 24);
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+      ctx.fillStyle = BG;
+    }
+  }
+
+  // ---------------- footsteps ----------------
+  function footsteps(dt, v) {
+    if (v < 0.35 || S.fade > 0.6) return;
+    const climbK = clamp(S.climb * 14, 0, 1);
+    S.stepPh += dt * (1 / 0.62) * Math.sqrt(v / 6.5) * (1 + climbK * 0.15);
+    if (S.stepPh < 1) return;
+    S.stepPh -= 1; S.stepSide = -S.stepSide;
+    const wood = objects.some(o => o.type === 'bridge' && Math.abs(o.z - cam.z) < 3.8);
+    Sound.step(wood ? 'wood' : 'stone', S.stepSide, 1 + climbK * 0.6, S.weather.cur.rain);
   }
 
   // the light at the end of the path, where it meets the horizon
@@ -1718,20 +2082,23 @@ const World = (() => {
   }
   function drawSky(ctx) {
     const W = S.W, H = S.H, hy = S.hy, mist = S.weather.cur.mist;
+    const K = S.sky || skyAt(S.tod), rgb = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
     let g = ctx.createLinearGradient(0, 0, 0, hy);
-    g.addColorStop(0, '#120c08'); g.addColorStop(0.7, '#251810'); g.addColorStop(1, '#4a2f1b');
+    g.addColorStop(0, rgb(K.top)); g.addColorStop(0.7, rgb(K.mid)); g.addColorStop(1, rgb(K.hor));
     ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, hy + 1);
     g = ctx.createLinearGradient(0, hy, 0, H);
-    g.addColorStop(0, '#2e1e13'); g.addColorStop(0.25, '#1d140e'); g.addColorStop(1, '#120c08');
+    g.addColorStop(0, rgb(K.g0)); g.addColorStop(0.25, '#1d140e'); g.addColorStop(1, '#120c08');
     ctx.fillStyle = g; ctx.fillRect(0, hy, W, H - hy);
+    drawStars(ctx);
     const vx = vanishX();
     const r = W * (0.55 + mist * 0.3);
+    const [cr, cg, cb] = K.gc.map(v => v | 0), gl = K.glow;
     g = ctx.createRadialGradient(vx, hy, 0, vx, hy, r);
-    g.addColorStop(0, 'rgba(255,196,130,0.55)'); g.addColorStop(0.08, 'rgba(240,160,90,0.28)');
-    g.addColorStop(0.35, 'rgba(200,120,60,0.08)'); g.addColorStop(1, 'rgba(200,120,60,0)');
+    g.addColorStop(0, `rgba(${cr},${cg},${cb},${gl})`); g.addColorStop(0.08, `rgba(${cr - 15},${cg - 36},${cb - 40},${gl * 0.5})`);
+    g.addColorStop(0.35, `rgba(${cr - 55},${cg - 76},${cb - 70},${gl * 0.15})`); g.addColorStop(1, 'rgba(200,120,60,0)');
     ctx.fillStyle = g; ctx.fillRect(vx - r, hy - r, r * 2, r * 2);
     // the bright horizon line
-    ctx.globalAlpha = 0.35 * (1 - mist * 0.6);
+    ctx.globalAlpha = (0.2 + gl * 0.3) * (1 - mist * 0.6);
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(W, hy); ctx.stroke();
     ctx.fillStyle = BG;
@@ -1745,7 +2112,7 @@ const World = (() => {
     for (const m of motes) {
       m.y -= m.v * dt * 0.3; m.x += Math.sin(S.t * 0.3 + m.ph) * dt * 4;
       if (m.y < S.hy - S.H * 0.45) { m.y = S.hy + Math.random() * S.H * 0.25; m.x = Math.random() * S.W; }
-      ctx.globalAlpha = 0.25 + 0.35 * Math.max(0, Math.sin(S.t * 1.3 + m.ph));
+      ctx.globalAlpha = (0.25 + 0.35 * Math.max(0, Math.sin(S.t * 1.3 + m.ph))) * (1 - S.night * 0.65);
       ctx.fillRect(Math.round(m.x), Math.round(m.y), m.s, m.s);
     }
     ctx.fillStyle = BG;
@@ -1790,8 +2157,11 @@ const World = (() => {
     list.sort((a, b) => b.k - a.k);
     for (const o of list) { ctx.fillStyle = BG; T[o.type].draw(ctx, o); }
 
+    drawFlies(ctx);
+    drawMist(ctx);
     drawWeather(ctx);
     drawMotes(ctx, dt);
+    drawBreath(ctx);
 
     ctx.lineWidth = 1.3;
     for (const r of ripples) {
@@ -1831,5 +2201,9 @@ const World = (() => {
     set fadeTarget(v) { S.fadeTarget = v; },
     set fadeTau(v) { S.fadeTau = v; },
     get weather() { return S.weather; },
+    set linger(v) { S.lingerT = v ? 1 : 0; },
+    set breathMode(m) { S.breath.mode = m; S.breath.t = 0; S.breath.idx = -1; },
+    get env() { return { night: S.night, dawn: S.dawn, breath: S.breath.mode ? S.breath.v : -1 }; },
+    debugTime(t) { S.tod = t; },
   };
 })();

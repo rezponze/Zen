@@ -8,6 +8,7 @@
   const timerBtns = [...document.querySelectorAll('#timer button')];
   const sndBtn = document.getElementById('snd');
   const fsBtn = document.getElementById('fs');
+  const brBtn = document.getElementById('br');
 
   // bloom: small copies of the frame, squared to crush the dark ground (multiply with itself),
   // blurred by stepping down in size, then added back on top. No canvas filters, so it stays fast.
@@ -65,6 +66,7 @@
   }
   function startEnding() {
     state = 'ending'; endingSince = performance.now();
+    World.linger = false;
     World.fadeLight = true; // the journey dissolves into light
     Sound.fadeTo(0, 24);
     World.fadeTau = 7; World.fadeTarget = 1; World.speedTarget = 2.0;
@@ -90,6 +92,18 @@
   timerBtns.forEach(b => b.addEventListener('click', e => { e.stopPropagation(); setTimer(+b.dataset.m); showUI(); }));
   sndBtn.addEventListener('click', e => { e.stopPropagation(); toggleMute(); });
   fsBtn.addEventListener('click', e => { e.stopPropagation(); toggleFull(); });
+  brBtn.addEventListener('click', e => { e.stopPropagation(); cycleBreath(); });
+
+  // breathing guide: off → box (4·4·4·4) → 4·7·8 → off
+  const BREATH_MODES = [null, 'box', '478'], BREATH_LABELS = ['breathe', 'box', '4·7·8'];
+  let breathIdx = 0;
+  function cycleBreath() {
+    breathIdx = (breathIdx + 1) % BREATH_MODES.length;
+    World.breathMode = BREATH_MODES[breathIdx];
+    brBtn.textContent = BREATH_LABELS[breathIdx];
+    brBtn.classList.toggle('on', breathIdx > 0);
+    showUI();
+  }
   ui.addEventListener('pointerdown', e => e.stopPropagation());
   ui.addEventListener('pointermove', () => { showUI(); });
 
@@ -113,6 +127,9 @@
     if (state === 'intro') { begin(); return; }
     if (state === 'ended' || state === 'ending') { again(); return; }
     if (e.pointerType !== 'mouse') drag = { x: e.clientX, y: e.clientY, gx: gazeX, gy: gazeY, moved: false };
+    // press and hold to linger: the walk eases to a stop until you let go
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => { if (state === 'walking') World.linger = true; }, 450);
     World.tap(e.clientX, e.clientY);
     showUI();
   });
@@ -130,7 +147,9 @@
       World.setGaze(gazeX, gazeY);
     }
   });
-  const endDrag = () => { drag = null; };
+  let holdTimer = 0;
+  const endDrag = () => { drag = null; clearTimeout(holdTimer); World.linger = false; };
+  window.addEventListener('pointerup', endDrag);
   cv.addEventListener('pointerup', endDrag);
   cv.addEventListener('pointercancel', endDrag);
   cv.addEventListener('pointerleave', () => { World.leavePointer(); });
@@ -139,8 +158,11 @@
   window.addEventListener('keydown', e => {
     if (e.key === 'f' || e.key === 'F') toggleFull();
     else if (e.key === 'm' || e.key === 'M') toggleMute();
+    else if (e.key === 'b' || e.key === 'B') cycleBreath();
     else if ((e.key === ' ' || e.key === 'Enter') && state === 'intro') begin();
+    else if (e.key === ' ' && state === 'walking') { e.preventDefault(); World.linger = true; }
   });
+  window.addEventListener('keyup', e => { if (e.key === ' ') World.linger = false; });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) Sound.suspend();
@@ -160,7 +182,7 @@
     if (state === 'walking' && endAt && now > endAt + 90000) startEnding(); // safety net
     if (state === 'ending' && now - endingSince > 26000) finish();
     World.update(dt);
-    Sound.update(dt, World.weather.cur, World.climb);
+    Sound.update(dt, World.weather.cur, World.climb, World.env);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     World.draw(ctx);
     bloom();
