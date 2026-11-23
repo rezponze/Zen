@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#fbfbf9">
+  <meta name="theme-color" content="#1d140e">
   <title>zen</title>
   <style>
-    :root { --ink: #202027; --bg: #fbfbf9; }
+    :root { --ink: #ecbf82; --bg: #1d140e; --deep: #3a2718; }
     html, body {
       margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
       font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;
@@ -28,7 +28,7 @@
     }
     @keyframes breathe { 0%, 100% { opacity: .14; } 50% { opacity: .42; } }
     #intro.gone { opacity: 0; }
-    #end { opacity: 0; }
+    #end { opacity: 0; color: var(--deep); }
     #end.show { opacity: 1; }
 
     #ui {
@@ -37,13 +37,13 @@
     }
     #ui.show { opacity: 1; pointer-events: auto; }
     #ui button {
-      all: unset; cursor: pointer; padding: 8px 7px; color: rgba(32, 32, 39, .3); transition: color .4s ease;
+      all: unset; cursor: pointer; padding: 8px 7px; color: rgba(236, 191, 130, .3); transition: color .4s ease;
     }
-    #ui button:hover { color: rgba(32, 32, 39, .75); }
-    #ui button.on { color: rgba(32, 32, 39, .8); }
+    #ui button:hover { color: rgba(236, 191, 130, .75); }
+    #ui button.on { color: rgba(236, 191, 130, .8); }
     #ui button.off { text-decoration: line-through; }
-    #ui .sep { color: rgba(32, 32, 39, .2); padding: 0 8px; }
-    #ui button:focus-visible { outline: 1px solid rgba(32, 32, 39, .4); outline-offset: -2px; }
+    #ui .sep { color: rgba(236, 191, 130, .2); padding: 0 8px; }
+    #ui button:focus-visible { outline: 1px solid rgba(236, 191, 130, .4); outline-offset: -2px; }
   </style>
 </head>
 <body>
@@ -51,7 +51,7 @@
 
   <div id="intro" class="veil">
     <div class="title">zen</div>
-    <div class="sub">a white walk</div>
+    <div class="sub">a quiet walk</div>
     <div class="hint">touch to begin &middot; headphones</div>
   </div>
 

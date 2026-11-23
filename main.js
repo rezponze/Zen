@@ -9,6 +9,27 @@
   const sndBtn = document.getElementById('snd');
   const fsBtn = document.getElementById('fs');
 
+  // bloom: small copies of the frame, squared to crush the dark ground (multiply with itself),
+  // blurred by stepping down in size, then added back on top. No canvas filters, so it stays fast.
+  const glow = document.createElement('canvas'), gctx = glow.getContext('2d');
+  const glow2 = document.createElement('canvas'), g2ctx = glow2.getContext('2d');
+  function bloom() {
+    gctx.globalCompositeOperation = 'copy';
+    gctx.drawImage(cv, 0, 0, glow.width, glow.height);
+    gctx.globalCompositeOperation = 'multiply';
+    gctx.drawImage(glow, 0, 0);
+    gctx.drawImage(glow, 0, 0);
+    g2ctx.globalCompositeOperation = 'copy';
+    g2ctx.drawImage(glow, 0, 0, glow2.width, glow2.height);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'lighter';
+    const k = 1 - World.S.fade * 0.8;
+    ctx.globalAlpha = 0.55 * k; ctx.drawImage(glow, 0, 0, cv.width, cv.height);
+    ctx.globalAlpha = 0.9 * k; ctx.drawImage(glow2, 0, 0, cv.width, cv.height);
+    ctx.restore();
+  }
+
   let dpr = 1;
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -16,6 +37,8 @@
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     cv.style.width = w + 'px'; cv.style.height = h + 'px';
     World.resize(w, h);
+    glow.width = Math.max(1, Math.round(w / 4)); glow.height = Math.max(1, Math.round(h / 4));
+    glow2.width = Math.max(1, Math.round(w / 12)); glow2.height = Math.max(1, Math.round(h / 12));
   }
   resize();
   window.addEventListener('resize', resize);
@@ -42,6 +65,7 @@
   }
   function startEnding() {
     state = 'ending'; endingSince = performance.now();
+    World.fadeLight = true; // the journey dissolves into light
     Sound.fadeTo(0, 24);
     World.fadeTau = 7; World.fadeTarget = 1; World.speedTarget = 2.0;
   }
@@ -139,6 +163,7 @@
     Sound.update(dt, World.weather.cur, World.climb);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     World.draw(ctx);
+    bloom();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

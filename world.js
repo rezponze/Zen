@@ -74,13 +74,15 @@ const WEATHER_NEXT = {
 };
 
 const World = (() => {
-  const INK = '#202027', BG = '#fbfbf9';
+  // warm gold lines on a dark umber world
+  const INK = '#ecbf82', BG = '#1d140e';
+  const LIGHT = '#f4e6cc'; // the light everything dissolves into at the end
   const SPAWN = 620;
   const cam = { x: 0, y: 1.7, z: 0, yaw: 0, cy: 1, sy: 0 };
   const S = {
     W: 1, H: 1, F: 1, cx: 0, hy: 0, t: 0,
     speed: 1.2, speedTarget: 1.2,
-    fade: 1, fadeTarget: 0.45, fadeTau: 3, climb: 0,
+    fade: 1, fadeTarget: 0.45, fadeTau: 3, climb: 0, fadeColor: BG,
     fogFar: 520,
     weather: { name: 'clear', cur: { ...WEATHER.clear }, tgt: { ...WEATHER.clear }, next: 90 },
   };
@@ -88,7 +90,7 @@ const World = (() => {
   const pointer = { x: -1, y: -1, mouse: false, active: false };
   let objects = [], ripples = [], splashes = [], streaks = [];
   const rainP = [], snowP = [];
-  let nextZ = 40, recent = [], lastYaw = 0;
+  let nextZ = 40, nextPeak = 60, recent = [], lastYaw = 0;
   const sky = { cloud: 4, birds: 14, mountains: 45 };
 
   // ---------------- projection ----------------
@@ -334,11 +336,45 @@ const World = (() => {
     }
   }
 
+  // a warm light behind a gate and the low stone platform it stands on
+  function gateGlow(ctx, o, x, z, scale) {
+    const p = project(x, 2.6 * scale, z);
+    if (!p) return;
+    const a = fogA(p.d);
+    if (a < 0.01) return;
+    const r = 5.5 * scale * p.s;
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+    g.addColorStop(0, 'rgba(255,190,120,0.35)');
+    g.addColorStop(0.4, 'rgba(240,150,80,0.12)');
+    g.addColorStop(1, 'rgba(240,150,80,0)');
+    ctx.globalAlpha = a * (1 + o.excite);
+    ctx.fillStyle = g;
+    ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+    ctx.fillStyle = BG;
+  }
+  function platform(ctx, o, x, z, w, d, h) {
+    const p = project(x, 0, z);
+    if (!p) return;
+    const a = fogA(p.d);
+    if (a < 0.01) return;
+    ctx.globalAlpha = a * 0.8;
+    ctx.lineWidth = screenLW(p, o) * 0.8;
+    ctx.beginPath();
+    for (const y of [0, h]) {
+      seg3(ctx, x - w, y, z - d, x + w, y, z - d); seg3(ctx, x + w, y, z - d, x + w, y, z + d);
+      seg3(ctx, x + w, y, z + d, x - w, y, z + d); seg3(ctx, x - w, y, z + d, x - w, y, z - d);
+    }
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) seg3(ctx, x + sx * w, 0, z + sz * d, x + sx * w, h, z + sz * d);
+    ctx.stroke();
+  }
+
   T.gate = {
     trig: 22,
     init(o) { o.x = pathX(o.z); },
     draw(ctx, o) {
-      billboard(ctx, o, o.x, 0, o.z, 4.2, 5.4, (c, lw) => {
+      gateGlow(ctx, o, o.x, o.z, 1);
+      platform(ctx, o, o.x, o.z, 3.4, 1.3, 0.35);
+      billboard(ctx, o, o.x, 0.35, o.z, 4.2, 5.8, (c, lw) => {
         c.lineWidth = lw * 3;
         c.beginPath();
         c.moveTo(-2.6, 0); c.lineTo(-2.45, 4.7);
@@ -454,6 +490,21 @@ const World = (() => {
     if (closed) c.closePath();
   }
   function shape(c, pts) { c.beginPath(); crPath(c, pts, true); c.fill(); c.stroke(); }
+  // low-poly facets: faint chords across a contour, like a triangulated wireframe
+  function facets(c, pts, k = 0.3) {
+    const n = pts.length, a0 = c.globalAlpha;
+    c.globalAlpha = a0 * k;
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      for (const j of [3, 5]) {
+        const q = pts[(i + j) % n];
+        if ((i * 7 + j) % 3 === 0) continue;
+        c.moveTo(pts[i][0], pts[i][1]); c.lineTo(q[0], q[1]);
+      }
+    }
+    c.stroke();
+    c.globalAlpha = a0;
+  }
   function curve(c, pts, k = 1) {
     const a0 = c.globalAlpha; c.globalAlpha = a0 * k;
     c.beginPath(); crPath(c, pts, false); c.stroke();
@@ -576,6 +627,7 @@ const World = (() => {
     limb(c, 0.36, 0.69, gait(true, o.ph + LEGS4[1], o.mv), fl, fw, 'hoof');
     // body
     shape(c, DEER_BODY);
+    facets(c, DEER_BODY);
     curve(c, [[0.43, 1.08], [0.36, 0.92], [0.41, 0.72]], 0.45);           // shoulder
     curve(c, [[-0.26, 1.06], [-0.36, 0.88], [-0.31, 0.68]], 0.45);        // haunch
     curve(c, [[-0.55, 1.03], [-0.5, 0.9], [-0.56, 0.77]], 0.35);          // pale rump patch
@@ -615,6 +667,7 @@ const World = (() => {
       c.globalAlpha = a1; c.lineWidth = lw;
     }
     shape(c, DEER_HEAD);
+    facets(c, DEER_HEAD, 0.22);
     ear(c, -0.03, 0.07, 0.4 - o.ear, 0.17, 0.075);                        // near ear
     inkDot(c, 0.085, 0.03, 0.02, 0.012, -0.2);                             // eye
     curve(c, [[0.06, 0.048], [0.088, 0.052], [0.115, 0.04]], 0.6);
@@ -677,6 +730,7 @@ const World = (() => {
     }
     // body
     shape(c, HORSE_BODY);
+    facets(c, HORSE_BODY);
     curve(c, [[0.72, 1.58], [0.62, 1.3], [0.72, 1.04]], 0.45);            // shoulder
     curve(c, [[-0.55, 1.56], [-0.76, 1.32], [-0.72, 1.06]], 0.45);        // haunch
     curve(c, [[-0.3, 1.47], [-0.42, 1.28], [-0.38, 1.1]], 0.25);          // flank
@@ -701,6 +755,7 @@ const World = (() => {
     c.save(); c.translate(H[0], H[1]); c.rotate(a * 0.55 - 0.75); c.scale(1.08, 1.08);
     ear(c, 0.0, 0.115, 0.2 + o.ear, 0.15, 0.06);                          // far ear
     shape(c, HORSE_HEAD);
+    facets(c, HORSE_HEAD, 0.22);
     ear(c, -0.05, 0.11, 0.1 - o.ear, 0.16, 0.065);                        // near ear
     for (let i = 0; i < 4; i++) curve(c, [[-0.03 + i * 0.02, 0.12], [0.05 + i * 0.03, 0.09], [0.1 + i * 0.03, 0.05 - i * 0.01]], 0.6); // forelock
     curve(c, [[-0.03, -0.14], [0.1, -0.12], [0.16, -0.04], [0.1, 0.03]], 0.5); // round cheek
@@ -775,6 +830,7 @@ const World = (() => {
     curve(c, [spine[1], spine[5], spine[9]], 0.18);
     // body
     shape(c, FOX_BODY);
+    facets(c, FOX_BODY, 0.25);
     curve(c, [[0.24, 0.43], [0.2, 0.34], [0.23, 0.27]], 0.4);             // shoulder
     curve(c, [[-0.18, 0.44], [-0.25, 0.36], [-0.22, 0.27]], 0.4);         // haunch
     tufts(c, [[0.15, 0.245], [0.05, 0.237], [-0.05, 0.236], [-0.15, 0.245]], 0.025, 0.4, 0.45);
@@ -925,8 +981,11 @@ const World = (() => {
       ctx.lineWidth = screenLW(p, o);
       ctx.beginPath(); ground3(ctx, o.x, o.z, o.R, o.R * 0.8, 44, b); ctx.stroke();
       ctx.lineWidth = 1;
-      ctx.globalAlpha = a * 0.35;
-      ctx.beginPath(); ground3(ctx, o.x, o.z, o.R * 0.9, o.R * 0.72, 44); ctx.stroke();
+      for (let i = 1; i <= 5; i++) {
+        const k = 1 - i * 0.16;
+        ctx.globalAlpha = a * (0.4 - i * 0.05);
+        ctx.beginPath(); ground3(ctx, o.x, o.z, o.R * k, o.R * 0.8 * k, 44); ctx.stroke();
+      }
       for (const q of o.rip) {
         if (q.age < 0) continue;
         const k = q.age / 3;
@@ -1034,7 +1093,9 @@ const World = (() => {
     },
     alive(o) { return o.z - cam.z > -40; },
     draw(ctx, o) {
-      billboard(ctx, o, o.x, 0, o.z, 7.6, 9.4, (c, lw) => {
+      gateGlow(ctx, o, o.x, o.z, 1.8);
+      platform(ctx, o, o.x, o.z, 5.8, 2.2, 0.6);
+      billboard(ctx, o, o.x, 0.6, o.z, 7.6, 10, (c, lw) => {
         c.scale(1.65, 1.65);
         drawGrandTorii(c, lw / 1.65, S.weather.cur.wind);
       });
@@ -1108,14 +1169,78 @@ const World = (() => {
         const sz = Math.max(2.4, m.size * p.s), w = sz, up = Math.sin(S.t * m.rate * (1 + o.excite) + m.ph) * sz * 0.5;
         ctx.globalAlpha = Math.min(1, a);
         ctx.lineWidth = 1;
+        // sharp chevrons, like the reference's pixel birds
+        ctx.lineWidth = Math.max(1.2, sz * 0.22);
+        ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
         ctx.beginPath();
-        ctx.moveTo(p.x - w, p.y - up);
-        ctx.quadraticCurveTo(p.x - w * 0.45, p.y - sz * 0.35, p.x, p.y);
-        ctx.quadraticCurveTo(p.x + w * 0.45, p.y - sz * 0.35, p.x + w, p.y - up);
+        ctx.moveTo(p.x - w * 0.8, p.y - up - sz * 0.1);
+        ctx.lineTo(p.x, p.y + sz * 0.25);
+        ctx.lineTo(p.x + w * 0.8, p.y - up - sz * 0.1);
         ctx.stroke();
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         bbAdd(b, p.x - w - 6, p.y - sz - 6, p.x + w + 6, p.y + sz + 6);
       }
       bbSet(o, b);
+    },
+  };
+
+  // a low-poly wireframe mountain: a jittered radial mesh, faces shaded by the light from the horizon
+  const PEAK_RINGS = 4, PEAK_SEGS = 10;
+  T.peak = {
+    trig: -1, back: true,
+    init(o, r) {
+      o.side = side(r); o.off = 70 + r() * 160;
+      o.x = pathX(o.z) + o.side * o.off;
+      o.R = o.off * (0.45 + r() * 0.3); o.H = o.R * (0.55 + r() * 0.6);
+      o.V = [[0, o.H, 0]];
+      for (let i = 1; i <= PEAK_RINGS; i++) {
+        const f = i / PEAK_RINGS;
+        for (let j = 0; j < PEAK_SEGS; j++) {
+          const th = (j + (r() - 0.5) * 0.5 + i * 0.37) / PEAK_SEGS * TAU;
+          const rr = o.R * f * (0.85 + r() * 0.3);
+          const h = i === PEAK_RINGS ? 0 : o.H * Math.pow(1 - f, 1.15) * (0.75 + r() * 0.45);
+          o.V.push([Math.cos(th) * rr, h, Math.sin(th) * rr * 0.8]);
+        }
+      }
+      const id = (i, j) => (i === 0 ? 0 : 1 + (i - 1) * PEAK_SEGS + ((j % PEAK_SEGS) + PEAK_SEGS) % PEAK_SEGS);
+      o.F = [];
+      for (let j = 0; j < PEAK_SEGS; j++) o.F.push([0, id(1, j), id(1, j + 1)]);
+      for (let i = 1; i < PEAK_RINGS; i++) for (let j = 0; j < PEAK_SEGS; j++) {
+        o.F.push([id(i, j), id(i + 1, j), id(i + 1, j + 1)]);
+        o.F.push([id(i, j), id(i + 1, j + 1), id(i, j + 1)]);
+      }
+      // shading: faces turned toward the camera and the horizon light are warmer
+      o.shade = o.F.map(([a, b, c]) => {
+        const A = o.V[a], B = o.V[b], C = o.V[c];
+        const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const L = Math.hypot(...n) || 1;
+        return clamp((-n[2] * 0.7 + n[1] * 0.5 - n[0] * o.side * 0.4) / L, 0, 1);
+      });
+      o.zEnd = o.z + o.R;
+    },
+    alive(o) { return o.z + o.R - cam.z > -5; },
+    draw(ctx, o) {
+      const P = o.V.map(v => project(o.x + v[0], v[1], o.z + v[2]));
+      const pc = project(o.x, 0, o.z);
+      if (!pc) return;
+      const k = pc.d / (S.fogFar * 1.25);
+      const a = Math.exp(-Math.pow(k, 1.6)) * smooth(5, 40, pc.d) * (1 - S.weather.cur.mist * 0.5);
+      if (a < 0.01) return;
+      const order = o.F.map((f, i) => i).filter(i => o.F[i].every(v => P[v]));
+      order.sort((i, j) => (P[o.F[j][0]].d + P[o.F[j][1]].d + P[o.F[j][2]].d) - (P[o.F[i][0]].d + P[o.F[i][1]].d + P[o.F[i][2]].d));
+      ctx.lineWidth = 0.8;
+      for (const i of order) {
+        const [A, B, C] = o.F[i].map(v => P[v]);
+        const sh = o.shade[i];
+        ctx.globalAlpha = a * 0.92;
+        ctx.fillStyle = `rgb(${Math.round(29 + sh * 34)},${Math.round(20 + sh * 20)},${Math.round(14 + sh * 10)})`;
+        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(C.x, C.y); ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = a * (0.25 + sh * 0.4);
+        ctx.stroke();
+      }
+      ctx.fillStyle = BG;
     },
   };
 
@@ -1251,7 +1376,7 @@ const World = (() => {
     const z = cam.z + 6.5 * secs;
     const r = { z0: z - 300, z1: z - 30, rise: 12 };
     extraRamps.push(r);
-    objects = objects.filter(o => T[o.type].sky || o.z < z - 240 || o.z > z + 80);
+    objects = objects.filter(o => T[o.type].sky || o.type === 'peak' || o.z < z - 240 || o.z > z + 80);
     const gate = spawn('grandgate', z);
     const flank = [];
     for (const sd of [-1, 1]) {
@@ -1480,22 +1605,40 @@ const World = (() => {
     }
   }
 
+  // the path is a glowing grid walkway: edges, lanes and cross tiles
+  const LANES = [-1, -2 / 3, -1 / 3, 0, 1 / 3, 2 / 3, 1];
   function drawPath(ctx) {
-    const hw = 1.7;
-    let pl = null, pr = null, z = cam.z + 0.5, step = 0.5;
-    ctx.lineWidth = 1.2;
+    const hw = 2.4;
+    let prev = null, z = cam.z + 0.5, step = 0.5;
     while (z < cam.z + S.fogFar) {
       const px = pathX(z), w = hw * Math.sqrt(1 + pathDX(z) ** 2);
-      const L = project(px - w, 0, z), Rr = project(px + w, 0, z);
-      if (L && Rr && pl && pr) {
-        const a = fogA(L.d) * 0.85 * (1 - smooth(120, 380, L.d) * 0.6);
+      const cur = LANES.map(u => project(px + u * w, 0, z));
+      if (prev && cur[0] && prev[0]) {
+        const a = fogA(cur[0].d) * (1 - smooth(140, 420, cur[0].d) * 0.5);
         if (a > 0.004) {
-          ctx.globalAlpha = a;
-          ctx.beginPath(); ctx.moveTo(pl.x, pl.y); ctx.lineTo(L.x, L.y); ctx.moveTo(pr.x, pr.y); ctx.lineTo(Rr.x, Rr.y); ctx.stroke();
+          for (let i = 0; i < LANES.length; i++) {
+            if (!cur[i] || !prev[i]) continue;
+            const edge = i === 0 || i === LANES.length - 1;
+            ctx.globalAlpha = a * (edge ? 0.95 : 0.4);
+            ctx.lineWidth = edge ? 1.4 : 0.8;
+            ctx.beginPath(); ctx.moveTo(prev[i].x, prev[i].y); ctx.lineTo(cur[i].x, cur[i].y); ctx.stroke();
+          }
         }
       }
-      pl = L; pr = Rr;
+      prev = cur;
       z += step; step = Math.min(10, step * 1.06);
+    }
+    // cross tiles
+    const tile = 1.8;
+    ctx.lineWidth = 0.8;
+    for (let j = Math.ceil((cam.z + 0.6) / tile); j * tile < cam.z + 170; j++) {
+      const zz = j * tile, px = pathX(zz), w = hw * Math.sqrt(1 + pathDX(zz) ** 2);
+      const L = project(px - w, 0, zz), Rr = project(px + w, 0, zz);
+      if (!L || !Rr) continue;
+      const a = fogA(L.d) * 0.45 * (1 - smooth(70, 170, L.d));
+      if (a < 0.006) continue;
+      ctx.globalAlpha = a;
+      ctx.beginPath(); ctx.moveTo(L.x, L.y); ctx.lineTo(Rr.x, Rr.y); ctx.stroke();
     }
     // worn marks on the path, for a sense of motion
     const c = 1.3;
@@ -1505,7 +1648,7 @@ const World = (() => {
       const z2 = j * c + hash2(j, 79) * c, u = (hash2(j, 78) - 0.5) * 3.2;
       const p = project(pathX(z2) + u, 0, z2);
       if (!p) continue;
-      const a = fogA(p.d) * 0.3 * (1 - smooth(30, 55, p.d));
+      const a = fogA(p.d) * 0.15 * (1 - smooth(30, 55, p.d));
       if (a < 0.01) continue;
       ctx.globalAlpha = a;
       const w = (0.05 + hash2(j, 80) * 0.12) * p.s;
@@ -1551,6 +1694,7 @@ const World = (() => {
 
     updateWeather(dt);
     while (nextZ < cam.z + SPAWN) { spawnAt(nextZ); nextZ += rnd(38, 85); }
+    while (nextPeak < cam.z + 900) { spawn('peak', nextPeak); nextPeak += rnd(45, 110); }
     updateSky(dt);
 
     for (const o of objects) {
@@ -1567,17 +1711,72 @@ const World = (() => {
     ripples = ripples.filter(r => r.age < r.life);
   }
 
-  function draw(ctx) {
-    ctx.globalAlpha = 1;
+  // the light at the end of the path, where it meets the horizon
+  function vanishX() {
+    const p = project(pathX(cam.z + 400), 0, cam.z + 400);
+    return p ? p.x : S.cx;
+  }
+  function drawSky(ctx) {
+    const W = S.W, H = S.H, hy = S.hy, mist = S.weather.cur.mist;
+    let g = ctx.createLinearGradient(0, 0, 0, hy);
+    g.addColorStop(0, '#120c08'); g.addColorStop(0.7, '#251810'); g.addColorStop(1, '#4a2f1b');
+    ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, hy + 1);
+    g = ctx.createLinearGradient(0, hy, 0, H);
+    g.addColorStop(0, '#2e1e13'); g.addColorStop(0.25, '#1d140e'); g.addColorStop(1, '#120c08');
+    ctx.fillStyle = g; ctx.fillRect(0, hy, W, H - hy);
+    const vx = vanishX();
+    const r = W * (0.55 + mist * 0.3);
+    g = ctx.createRadialGradient(vx, hy, 0, vx, hy, r);
+    g.addColorStop(0, 'rgba(255,196,130,0.55)'); g.addColorStop(0.08, 'rgba(240,160,90,0.28)');
+    g.addColorStop(0.35, 'rgba(200,120,60,0.08)'); g.addColorStop(1, 'rgba(200,120,60,0)');
+    ctx.fillStyle = g; ctx.fillRect(vx - r, hy - r, r * 2, r * 2);
+    // the bright horizon line
+    ctx.globalAlpha = 0.35 * (1 - mist * 0.6);
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(W, hy); ctx.stroke();
     ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, S.W, S.H);
+  }
+
+  // drifting gold motes
+  const motes = [];
+  function drawMotes(ctx, dt) {
+    while (motes.length < 46) motes.push({ x: Math.random() * S.W, y: S.hy + (Math.random() - 0.6) * S.H * 0.6, s: 1 + Math.random() * 2.2, v: 4 + Math.random() * 10, ph: Math.random() * TAU });
+    ctx.fillStyle = INK;
+    for (const m of motes) {
+      m.y -= m.v * dt * 0.3; m.x += Math.sin(S.t * 0.3 + m.ph) * dt * 4;
+      if (m.y < S.hy - S.H * 0.45) { m.y = S.hy + Math.random() * S.H * 0.25; m.x = Math.random() * S.W; }
+      ctx.globalAlpha = 0.25 + 0.35 * Math.max(0, Math.sin(S.t * 1.3 + m.ph));
+      ctx.fillRect(Math.round(m.x), Math.round(m.y), m.s, m.s);
+    }
+    ctx.fillStyle = BG;
+  }
+
+  // a quiet instrument frame around the view
+  function drawHud(ctx) {
+    const W = S.W, H = S.H, m = 22;
+    ctx.globalAlpha = 0.32; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(m, m + 6); ctx.lineTo(m, H * 0.62);
+    ctx.moveTo(m + 10, m); ctx.lineTo(m + 110, m);
+    ctx.moveTo(W - m, H * 0.12); ctx.lineTo(W - m, H * 0.3);
+    ctx.moveTo(W - m - 90, H - m); ctx.lineTo(W - m - 10, H - m);
+    for (let i = 0; i < 9; i++) { const y = H * 0.66 + i * 9; ctx.moveTo(m, y); ctx.lineTo(m + (i % 4 ? 4 : 9), y); }
+    for (let i = 0; i < 7; i++) { const y = H * 0.14 + i * 10; ctx.moveTo(W - m, y); ctx.lineTo(W - m - (i % 3 ? 4 : 8), y); }
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.globalAlpha = 0.4;
+    ctx.fillRect(m + 120, m - 2, 3, 3); ctx.fillRect(m + 128, m - 2, 3, 3); ctx.fillRect(m + 136, m - 2, 12, 3);
+    ctx.fillRect(m + 6, m + 14, 26, 1); ctx.fillRect(m + 6, m + 20, 16, 1);
+    ctx.fillRect(W - m - 30, H * 0.32, 18, 1);
+    ctx.fillStyle = BG;
+  }
+
+  let lastDraw = 0;
+  function draw(ctx) {
+    const dt = Math.min(0.05, S.t - lastDraw); lastDraw = S.t;
     ctx.strokeStyle = INK;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-
-    // horizon whisper
-    ctx.globalAlpha = 0.05 * (1 - S.weather.cur.mist * 0.8);
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, S.hy); ctx.lineTo(S.W, S.hy); ctx.stroke();
+    drawSky(ctx);
 
     for (const o of objects) o.bbox = null;
     for (const o of objects) if (T[o.type].back) T[o.type].draw(ctx, o);
@@ -1592,11 +1791,12 @@ const World = (() => {
     for (const o of list) { ctx.fillStyle = BG; T[o.type].draw(ctx, o); }
 
     drawWeather(ctx);
+    drawMotes(ctx, dt);
 
     ctx.lineWidth = 1.3;
     for (const r of ripples) {
       const k = r.age / r.life, e = 1 - Math.pow(1 - k, 3);
-      for (const lag of [0, 0.18]) {
+      for (const lag of [0, 0.12, 0.24, 0.36]) {
         const kk = clamp((e - lag) / (1 - lag), 0, 1);
         if (kk <= 0) continue;
         ctx.globalAlpha = 0.55 * (1 - k) * (lag ? 0.6 : 1);
@@ -1604,10 +1804,14 @@ const World = (() => {
       }
     }
 
+    ctx.strokeStyle = INK;
+    drawHud(ctx);
+
     if (S.fade > 0.002) {
       ctx.globalAlpha = clamp(S.fade, 0, 1);
-      ctx.fillStyle = BG;
+      ctx.fillStyle = S.fadeColor;
       ctx.fillRect(0, 0, S.W, S.H);
+      ctx.fillStyle = BG;
     }
     ctx.globalAlpha = 1;
   }
@@ -1623,6 +1827,7 @@ const World = (() => {
     get objects() { return objects; },
     get ripples() { return ripples; },
     set speedTarget(v) { S.speedTarget = v; },
+    set fadeLight(on) { S.fadeColor = on ? LIGHT : BG; },
     set fadeTarget(v) { S.fadeTarget = v; },
     set fadeTau(v) { S.fadeTau = v; },
     get weather() { return S.weather; },
