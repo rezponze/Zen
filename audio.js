@@ -596,9 +596,9 @@ const Sound = (() => {
     else L.setOrientation(fx, 0, fz, 0, 1, 0);
   }
 
-  // very soft footsteps, tuned to the mode: stone tiles, wooden bridge, heavier on climbs, wetter in rain
+  // very soft footsteps, tuned to the mode: stone tiles, wooden bridge, heavier on climbs
   let stepN = 0;
-  function step(surface, side, weight = 1, wet = 0) {
+  function step(surface, side, weight = 1) {
     if (!ok(2)) return;
     const t = ctx.currentTime + 0.01, wood = surface === 'wood';
     const pan = side * 0.14;
@@ -622,17 +622,6 @@ const Sound = (() => {
     o.connect(og);
     voiceOut(og, pan, 0.3, 0.6);
     o.start(t); o.stop(t + 0.6);
-    if (wet > 0.25) {
-      const s2 = ctx.createBufferSource(); s2.buffer = noiseBuf;
-      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3200;
-      const g2 = ctx.createGain();
-      g2.gain.setValueAtTime(0, t + 0.01);
-      g2.gain.linearRampToValueAtTime(0.01 * wet, t + 0.02);
-      g2.gain.setTargetAtTime(0, t + 0.02, 0.05);
-      s2.connect(hp); hp.connect(g2);
-      voiceOut(g2, pan, 0.3, 0.3);
-      s2.start(t, R() * 3); s2.stop(t + 0.3);
-    }
   }
 
   function fadeTo(v, secs) { if (ctx) out.gain.setTargetAtTime(v, ctx.currentTime, Math.max(0.05, secs / 4)); }

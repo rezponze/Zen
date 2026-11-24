@@ -2078,11 +2078,11 @@ const World = (() => {
   function footsteps(dt, v) {
     if (v < 0.35 || S.fade > 0.6) return;
     const climbK = clamp(S.climb * 14, 0, 1);
-    S.stepPh += dt * (1 / 0.62) * Math.sqrt(v / 6.5) * (1 + climbK * 0.15);
+    S.stepPh += dt * (1 / 1.6) * Math.sqrt(v / WALK) * (1 + climbK * 0.1); // one unhurried step every ~1.6 s
     if (S.stepPh < 1) return;
     S.stepPh -= 1; S.stepSide = -S.stepSide;
     const wood = objects.some(o => o.type === 'bridge' && Math.abs(o.z - cam.z) < 3.8);
-    Sound.step(wood ? 'wood' : 'stone', S.stepSide, 1 + climbK * 0.6, S.weather.cur.rain);
+    Sound.step(wood ? 'wood' : 'stone', S.stepSide, 1 + climbK * 0.6);
   }
 
   // the light at the end of the path, where it meets the horizon
