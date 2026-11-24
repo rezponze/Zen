@@ -2128,26 +2128,6 @@ const World = (() => {
     ctx.fillStyle = BG;
   }
 
-  // a quiet instrument frame around the view
-  function drawHud(ctx) {
-    const W = S.W, H = S.H, m = 22;
-    ctx.globalAlpha = 0.32; ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(m, m + 6); ctx.lineTo(m, H * 0.62);
-    ctx.moveTo(m + 10, m); ctx.lineTo(m + 110, m);
-    ctx.moveTo(W - m, H * 0.12); ctx.lineTo(W - m, H * 0.3);
-    ctx.moveTo(W - m - 90, H - m); ctx.lineTo(W - m - 10, H - m);
-    for (let i = 0; i < 9; i++) { const y = H * 0.66 + i * 9; ctx.moveTo(m, y); ctx.lineTo(m + (i % 4 ? 4 : 9), y); }
-    for (let i = 0; i < 7; i++) { const y = H * 0.14 + i * 10; ctx.moveTo(W - m, y); ctx.lineTo(W - m - (i % 3 ? 4 : 8), y); }
-    ctx.stroke();
-    ctx.fillStyle = INK;
-    ctx.globalAlpha = 0.4;
-    ctx.fillRect(m + 120, m - 2, 3, 3); ctx.fillRect(m + 128, m - 2, 3, 3); ctx.fillRect(m + 136, m - 2, 12, 3);
-    ctx.fillRect(m + 6, m + 14, 26, 1); ctx.fillRect(m + 6, m + 20, 16, 1);
-    ctx.fillRect(W - m - 30, H * 0.32, 18, 1);
-    ctx.fillStyle = BG;
-  }
-
   let lastDraw = 0;
   function draw(ctx) {
     const dt = Math.min(0.05, S.t - lastDraw); lastDraw = S.t;
@@ -2184,8 +2164,6 @@ const World = (() => {
       }
     }
 
-    ctx.strokeStyle = INK;
-    drawHud(ctx);
 
     if (S.fade > 0.002) {
       ctx.globalAlpha = clamp(S.fade, 0, 1);
