@@ -78,6 +78,7 @@ const World = (() => {
   const INK = '#ecbf82', BG = '#1d140e';
   const LIGHT = '#f4e6cc'; // the light everything dissolves into at the end
   const SPAWN = 620;
+  const WALK = 4.2; // walking speed, m/s
   const cam = { x: 0, y: 1.7, z: 0, yaw: 0, cy: 1, sy: 0 };
   const S = {
     W: 1, H: 1, F: 1, cx: 0, hy: 0, t: 0,
@@ -86,7 +87,7 @@ const World = (() => {
     fogFar: 520,
     weather: { name: 'clear', cur: { ...WEATHER.clear }, tgt: { ...WEATHER.clear }, next: 90 },
     // time of day: 0 dusk → night → dawn → golden day → dusk, over DAY seconds
-    tod: 0.02, night: 0, dawn: 0, sky: null,
+    tod: 0.02, todRate: 1 / 1800, night: 0, dawn: 0, sky: null,
     // hold to linger: the walk eases to a stop while pressed
     lingerT: 0, lingerK: 0, stepPh: 0, stepSide: 1,
     // optional breathing guide
@@ -1545,7 +1546,7 @@ const World = (() => {
   let finale = null, arriveHook = null;
   function scheduleFinale(secs) {
     cancelFinale();
-    const z = cam.z + 6.5 * secs;
+    const z = cam.z + WALK * secs;
     const r = { z0: z - 300, z1: z - 30, rise: 12 };
     extraRamps.push(r);
     objects = objects.filter(o => T[o.type].sky || o.type === 'peak' || o.z < z - 240 || o.z > z + 80);
@@ -1576,7 +1577,7 @@ const World = (() => {
     if (!finale || finale.gate.disarmed) return;
     const d = finale.z - cam.z;
     // slow to an unhurried walk for the last stretch
-    if (d < 110 && d > -40) S.speedTarget = lerp(2.0, 6.5, smooth(5, 110, d));
+    if (d < 110 && d > -40) S.speedTarget = lerp(1.5, WALK, smooth(5, 110, d));
   }
 
   // ---------------- interaction ----------------
@@ -1912,8 +1913,17 @@ const World = (() => {
     for (const key in A) out[key] = Array.isArray(A[key]) ? A[key].map((v, j) => lerp(v, B[key][j], k)) : lerp(A[key], B[key], k);
     return out;
   }
+  // a timed walk always goes from dusk into night, whatever its length
+  function setTimeline(secs) {
+    if (!secs) { S.todRate = 1 / DAY; return; }
+    let target;
+    if (S.tod < 0.2) target = 0.25; // dusk → full night at the end
+    else if (S.tod < 0.45) target = Math.min(S.tod + 0.04, 0.45); // already night: stay in it
+    else target = 1.25; // dawn or day: on round through dusk into night
+    S.todRate = (target - S.tod) / secs;
+  }
   function updateTime(dt) {
-    S.tod = (S.tod + dt / DAY) % 1;
+    S.tod = (S.tod + dt * S.todRate) % 1;
     const t = S.tod;
     S.night = smooth(0.07, 0.2, t) * (1 - smooth(0.46, 0.58, t));
     S.dawn = smooth(0.5, 0.6, t) * (1 - smooth(0.64, 0.76, t));
@@ -2205,5 +2215,6 @@ const World = (() => {
     set breathMode(m) { S.breath.mode = m; S.breath.t = 0; S.breath.idx = -1; },
     get env() { return { night: S.night, dawn: S.dawn, breath: S.breath.mode ? S.breath.v : -1 }; },
     debugTime(t) { S.tod = t; },
+    setTimeline, WALK,
   };
 })();

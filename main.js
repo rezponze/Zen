@@ -55,11 +55,12 @@
     endAt = m ? performance.now() + m * 60000 : 0;
     finaleSet = false;
     World.cancelFinale();
+    World.setTimeline(m * 60);
     timerBtns.forEach(b => b.classList.toggle('on', +b.dataset.m === m));
   }
   function begin() {
     Sound.init();
-    World.speedTarget = 6.5; World.fadeTau = 2.5; World.fadeTarget = 0;
+    World.speedTarget = World.WALK; World.fadeTau = 2.5; World.fadeTarget = 0;
     intro.classList.add('gone');
     state = 'walking';
     setTimer(minutes);
@@ -69,13 +70,13 @@
     World.linger = false;
     World.fadeLight = true; // the journey dissolves into light
     Sound.fadeTo(0, 24);
-    World.fadeTau = 7; World.fadeTarget = 1; World.speedTarget = 2.0;
+    World.fadeTau = 7; World.fadeTarget = 1; World.speedTarget = 1.4;
   }
   function finish() { state = 'ended'; endV.classList.add('show'); }
   function again() {
     endV.classList.remove('show');
     Sound.resume(); Sound.fadeTo(1, 4);
-    World.fadeTau = 2.5; World.fadeTarget = 0; World.speedTarget = 6.5;
+    World.fadeTau = 2.5; World.fadeTarget = 0; World.speedTarget = World.WALK;
     state = 'walking';
     setTimer(0);
   }
