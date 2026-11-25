@@ -83,18 +83,32 @@ const World = (() => {
   const css = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
   const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
   const WHITE = [255, 255, 255];
-  const pal = o => { const r = {}; for (const k in o) r[k] = Array.isArray(o[k]) ? o[k] : hex(o[k]); return r; };
-  // roles: sky top → mid → horizon, ground (bg), lines (ink), horizon light (glow)
+  // roles: sky top → mid → horizon, ground (bg), horizon light (glow), and line colours by kind of thing:
+  // ink (path, gates, bench, bridge), flora (trees, grass), fauna (animals, birds), cool (water, stones, mountains, weather)
+  // Dark palette colours used for lines are lifted toward white so they still read on the dark ground.
+  function lift(c, minL = 120) {
+    const L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    return L >= minL ? c : mixc(c, WHITE, (minL - L) / (255 - L));
+  }
+  const pal = o => { const r = {}; for (const k in o) r[k] = Array.isArray(o[k]) ? o[k] : hex(o[k]); for (const k of ['flora', 'fauna', 'cool']) r[k] = lift(r[k]); return r; };
   const PALETTES = [
-    pal({ top: '#120c08', mid: '#251810', hor: '#4a2f1b', bg: '#1d140e', ink: '#ecbf82', glow: '#ffc482' }), // gold
-    pal({ top: mul(hex('#344e41'), 0.5), mid: '#3a5a40', hor: '#588157', bg: mul(hex('#344e41'), 0.6), ink: '#dad7cd', glow: '#a3b18a' }),
-    pal({ top: mul(hex('#450920'), 0.8), mid: '#a53860', hor: '#da627d', bg: mul(hex('#450920'), 0.75), ink: '#ffa5ab', glow: '#f9dbbd' }),
-    pal({ top: '#0f4c5c', mid: '#5f0f40', hor: '#9a031e', bg: mul(hex('#5f0f40'), 0.55), ink: '#fb8b24', glow: '#e36414' }),
-    pal({ top: '#335c67', mid: '#9e2a2b', hor: '#e09f3e', bg: mul(hex('#540b0e'), 0.8), ink: '#fff3b0', glow: '#fff3b0' }),
+    pal({ top: '#120c08', mid: '#251810', hor: '#4a2f1b', bg: '#1d140e', glow: '#ffc482', ink: '#ecbf82', flora: '#e39a5c', fauna: '#f6dcae', cool: '#c9a27a' }), // gold
+    pal({ top: mul(hex('#344e41'), 0.5), mid: '#3a5a40', hor: '#588157', bg: mul(hex('#344e41'), 0.6), glow: '#a3b18a', ink: '#dad7cd', flora: '#a3b18a', fauna: '#dad7cd', cool: '#588157' }),
+    pal({ top: mul(hex('#450920'), 0.8), mid: '#a53860', hor: '#da627d', bg: mul(hex('#450920'), 0.75), glow: '#f9dbbd', ink: '#f9dbbd', flora: '#ffa5ab', fauna: '#da627d', cool: '#a53860' }),
+    pal({ top: '#0f4c5c', mid: '#5f0f40', hor: '#9a031e', bg: mul(hex('#5f0f40'), 0.55), glow: '#fb8b24', ink: '#fb8b24', flora: '#e36414', fauna: '#9a031e', cool: '#0f4c5c' }),
+    pal({ top: '#335c67', mid: '#9e2a2b', hor: '#e09f3e', bg: mul(hex('#540b0e'), 0.8), glow: '#fff3b0', ink: '#fff3b0', flora: '#e09f3e', fauna: '#9e2a2b', cool: '#335c67' }),
   ];
+  const ROLE = {
+    tree: 'flora', pine: 'flora', grass: 'flora',
+    deer: 'fauna', horse: 'fauna', fox: 'fauna', birds: 'fauna', butterflies: 'fauna', heron: 'fauna', fish: 'fauna',
+    pond: 'cool', river: 'cool', stones: 'cool', cloud: 'cool', peak: 'cool', mountains: 'cool',
+  };
+  const COL = {};
+  function setCols() { for (const r of ['ink', 'flora', 'fauna', 'cool']) COL[r] = css(PAL[r]); }
   let palIdx = 0, palFrom = PALETTES[0], palTo = PALETTES[0], palK = 1;
   const PAL = { ...PALETTES[0] };
   let INK = css(PAL.ink), BG = css(PAL.bg), DEEP = css(mul(PAL.bg, 0.62));
+  setCols();
   function nextPalette() {
     palFrom = { ...PAL };
     palIdx = (palIdx + 1) % PALETTES.length;
@@ -107,6 +121,7 @@ const World = (() => {
     const k = smooth(0, 1, palK);
     for (const r in PAL) PAL[r] = mixc(palFrom[r], palTo[r], k);
     INK = css(PAL.ink); BG = css(PAL.bg); DEEP = css(mul(PAL.bg, 0.62));
+    setCols();
   }
   const SPAWN = 620;
   const WALK = 4.2; // walking speed, m/s
@@ -604,7 +619,7 @@ const World = (() => {
     c.globalAlpha = a0;
   }
   function inkDot(c, x, y, rx, ry, rot = 0) {
-    const f = c.fillStyle; c.fillStyle = INK;
+    const f = c.fillStyle; c.fillStyle = c.strokeStyle;
     c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, TAU); c.fill();
     c.fillStyle = f;
   }
@@ -640,7 +655,7 @@ const World = (() => {
     }
     if (dark != null) {
       const fs = c.fillStyle, a0 = c.globalAlpha;
-      c.fillStyle = INK; c.globalAlpha = a0 * 0.75;
+      c.fillStyle = c.strokeStyle; c.globalAlpha = a0 * 0.75;
       c.beginPath(); crPath(c, [...back.slice(dark), ...toe, ...front.slice(dark).reverse()], true); c.fill();
       c.fillStyle = fs; c.globalAlpha = a0;
     }
@@ -1441,7 +1456,7 @@ const World = (() => {
         const [A, B, C] = o.F[i].map(v => P[v]);
         const sh = o.shade[i];
         ctx.globalAlpha = a * 0.92;
-        ctx.fillStyle = css(mixc(PAL.bg, PAL.hor, sh * 0.7));
+        ctx.fillStyle = css(mixc(mixc(PAL.bg, PAL.hor, 0.25), PAL.cool, sh * 0.55));
         ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(C.x, C.y); ctx.closePath();
         ctx.fill();
         ctx.globalAlpha = a * (0.25 + sh * 0.4);
@@ -1734,7 +1749,7 @@ const World = (() => {
       }
     }
     if (snowP.length) {
-      ctx.fillStyle = INK;
+      ctx.fillStyle = COL.cool;
       for (const p of snowP) {
         ctx.globalAlpha = 0.18 + p.k * 0.3;
         ctx.beginPath(); ctx.arc(p.x, p.y, 0.6 + p.k * 1.4, 0, TAU); ctx.fill();
@@ -1828,7 +1843,8 @@ const World = (() => {
           for (let i = 0; i < LANES.length; i++) {
             if (!cur[i] || !prev[i]) continue;
             const edge = i === 0 || i === LANES.length - 1;
-            ctx.globalAlpha = a * (edge ? 0.95 : 0.4);
+            ctx.globalAlpha = a * (edge ? 0.95 : 0.45);
+            ctx.strokeStyle = edge ? INK : COL.cool;
             ctx.lineWidth = edge ? 1.4 : 0.8;
             ctx.beginPath(); ctx.moveTo(prev[i].x, prev[i].y); ctx.lineTo(cur[i].x, cur[i].y); ctx.stroke();
           }
@@ -1840,6 +1856,7 @@ const World = (() => {
     // cross tiles
     const tile = 1.8;
     ctx.lineWidth = 0.8;
+    ctx.strokeStyle = COL.cool;
     for (let j = Math.ceil((cam.z + 0.6) / tile); j * tile < cam.z + 170; j++) {
       const zz = j * tile, px = pathX(zz), w = hw * Math.sqrt(1 + pathDX(zz) ** 2);
       const L = project(px - w, 0, zz), Rr = project(px + w, 0, zz);
@@ -1850,6 +1867,7 @@ const World = (() => {
       ctx.beginPath(); ctx.moveTo(L.x, L.y); ctx.lineTo(Rr.x, Rr.y); ctx.stroke();
     }
     // worn marks on the path, for a sense of motion
+    ctx.strokeStyle = INK;
     const c = 1.3;
     ctx.lineWidth = 0.9;
     for (let j = Math.floor((cam.z + 1) / c); j * c < cam.z + 55; j++) {
@@ -2049,16 +2067,18 @@ const World = (() => {
   function drawFlies(ctx) {
     if (!flies.length) return;
     const k = Math.min(1, S.night * 1.5), swell = 0.8 + 0.2 * Math.sin((S.t * TAU) / 8);
-    for (const f of flies) {
+    const hues = [PAL.glow, PAL.flora, PAL.fauna];
+    for (const [i, f] of flies.entries()) {
+      const hue = hues[i % hues.length];
       const p = project(f.x, f.y, f.z);
       if (!p) continue;
       const pulse = 0.12 + 0.88 * Math.pow(Math.max(0, Math.sin(S.t * f.blink * 2.4 + f.ph)), 4) * swell;
       const a = fogA(p.d) * k * pulse;
       if (a < 0.01) continue;
       const r = Math.max(1.1, 0.03 * p.s);
-      ctx.globalAlpha = a * 0.16; ctx.fillStyle = css(PAL.glow);
+      ctx.globalAlpha = a * 0.16; ctx.fillStyle = css(hue);
       ctx.beginPath(); ctx.arc(p.x, p.y, r * 6, 0, TAU); ctx.fill();
-      ctx.globalAlpha = a; ctx.fillStyle = css(mixc(PAL.glow, WHITE, 0.6));
+      ctx.globalAlpha = a; ctx.fillStyle = css(mixc(hue, WHITE, 0.6));
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
     }
     ctx.fillStyle = BG;
@@ -2174,8 +2194,9 @@ const World = (() => {
   const motes = [];
   function drawMotes(ctx, dt) {
     while (motes.length < 46) motes.push({ x: Math.random() * S.W, y: S.hy + (Math.random() - 0.6) * S.H * 0.6, s: 1 + Math.random() * 2.2, v: 4 + Math.random() * 10, ph: Math.random() * TAU });
-    ctx.fillStyle = INK;
-    for (const m of motes) {
+    const cols = [COL.ink, COL.flora, COL.fauna, COL.cool, css(PAL.glow)];
+    for (const [i, m] of motes.entries()) {
+      ctx.fillStyle = cols[i % cols.length];
       m.y -= m.v * dt * 0.3; m.x += Math.sin(S.t * 0.3 + m.ph) * dt * 4;
       if (m.y < S.hy - S.H * 0.45) { m.y = S.hy + Math.random() * S.H * 0.25; m.x = Math.random() * S.W; }
       ctx.globalAlpha = (0.25 + 0.35 * Math.max(0, Math.sin(S.t * 1.3 + m.ph))) * (1 - S.night * 0.65);
@@ -2192,20 +2213,21 @@ const World = (() => {
     drawSky(ctx);
 
     for (const o of objects) o.bbox = null;
-    for (const o of objects) if (T[o.type].back) T[o.type].draw(ctx, o);
+    for (const o of objects) if (T[o.type].back) { ctx.strokeStyle = COL[ROLE[o.type] || 'ink']; T[o.type].draw(ctx, o); }
 
-    drawSlopes(ctx);
-    drawGround(ctx);
-    drawPath(ctx);
+    ctx.strokeStyle = COL.cool; drawSlopes(ctx);
+    ctx.strokeStyle = COL.flora; drawGround(ctx);
+    ctx.strokeStyle = INK; drawPath(ctx);
 
     const list = objects.filter(o => !T[o.type].back);
     for (const o of list) o.k = (o.zEnd ? clamp(cam.z + 2, o.z, o.zEnd) : o.z) - cam.z;
     list.sort((a, b) => b.k - a.k);
-    for (const o of list) { ctx.fillStyle = BG; T[o.type].draw(ctx, o); }
+    for (const o of list) { ctx.fillStyle = BG; ctx.strokeStyle = COL[ROLE[o.type] || 'ink']; T[o.type].draw(ctx, o); }
+    ctx.strokeStyle = INK;
 
     drawFlies(ctx);
-    drawMist(ctx);
-    drawWeather(ctx);
+    ctx.strokeStyle = COL.cool; drawMist(ctx); drawWeather(ctx);
+    ctx.strokeStyle = INK;
     drawMotes(ctx, dt);
     drawBreath(ctx);
 
