@@ -70,14 +70,15 @@
   function startEnding() {
     state = 'ending'; endingSince = performance.now();
     World.linger = false;
-    World.fadeLight = true; // the journey dissolves into light
+    World.endPalette(); // the world turns to gold, then settles into its brown
     Sound.fadeTo(0, 24);
-    World.fadeTau = 7; World.fadeTarget = 1; World.speedTarget = 1.4;
+    World.fadeTau = 2.2; World.fadeTarget = 1; World.speedTarget = 1.4;
   }
   function finish() { state = 'ended'; endV.classList.add('show'); }
   function again() {
     endV.classList.remove('show');
     Sound.resume(); Sound.fadeTo(1, 4);
+    World.resumePalette();
     World.fadeTau = 2.5; World.fadeTarget = 0; World.speedTarget = World.WALK;
     state = 'walking';
     setTimer(DEFAULT_MINUTES);
@@ -183,7 +184,7 @@
       finaleSet = true;
     }
     if (state === 'walking' && endAt && now > endAt + 90000) startEnding(); // safety net
-    if (state === 'ending' && now - endingSince > 26000) finish();
+    if (state === 'ending' && now - endingSince > 7500) finish();
     World.update(dt);
     Sound.update(dt, World.weather.cur, World.climb, World.env);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

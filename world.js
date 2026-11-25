@@ -91,8 +91,10 @@ const World = (() => {
     return L >= minL ? c : mixc(c, WHITE, (minL - L) / (255 - L));
   }
   const pal = o => { const r = {}; for (const k in o) r[k] = Array.isArray(o[k]) ? o[k] : hex(o[k]); for (const k of ['flora', 'fauna', 'cool']) r[k] = lift(r[k]); return r; };
+  // the gold/brown the walk comes home to at the end
+  const GOLD = pal({ top: '#120c08', mid: '#251810', hor: '#4a2f1b', bg: '#1d140e', glow: '#ffc482', ink: '#ecbf82', flora: '#e39a5c', fauna: '#f6dcae', cool: '#c9a27a' });
+  // the palettes the walk moves through, one per torii
   const PALETTES = [
-    pal({ top: '#120c08', mid: '#251810', hor: '#4a2f1b', bg: '#1d140e', glow: '#ffc482', ink: '#ecbf82', flora: '#e39a5c', fauna: '#f6dcae', cool: '#c9a27a' }), // gold
     pal({ top: mul(hex('#344e41'), 0.5), mid: '#3a5a40', hor: '#588157', bg: mul(hex('#344e41'), 0.6), glow: '#a3b18a', ink: '#dad7cd', flora: '#a3b18a', fauna: '#dad7cd', cool: '#588157' }),
     pal({ top: mul(hex('#450920'), 0.8), mid: '#a53860', hor: '#da627d', bg: mul(hex('#450920'), 0.75), glow: '#f9dbbd', ink: '#f9dbbd', flora: '#ffa5ab', fauna: '#da627d', cool: '#a53860' }),
     pal({ top: '#0f4c5c', mid: '#5f0f40', hor: '#9a031e', bg: mul(hex('#5f0f40'), 0.55), glow: '#fb8b24', ink: '#fb8b24', flora: '#e36414', fauna: '#9a031e', cool: '#0f4c5c' }),
@@ -115,6 +117,8 @@ const World = (() => {
     palTo = PALETTES[palIdx];
     palK = 0;
   }
+  // the end of a timed walk: home to gold
+  function endPalette() { palFrom = { ...PAL }; palTo = GOLD; palIdx = -1; palK = 0; }
   function updatePalette(dt) {
     if (palK >= 1) return;
     palK = Math.min(1, palK + dt / 3.5);
@@ -1219,7 +1223,7 @@ const World = (() => {
     update(o) {
       const d = o.z - cam.z;
       if (!o.rang && d < 45 && !o.disarmed) { o.rang = true; Sound.play('finale', 0, 1); }
-      if (!o.under && d < 0) { o.under = true; nextPalette(); }
+      if (!o.under && d < 0) { o.under = true; if (o.disarmed) nextPalette(); }
       if (!o.arrived && d < 1.5) { o.arrived = true; if (!o.disarmed && arriveHook) arriveHook(); }
     },
     alive(o) { return o.z - cam.z > -40; },
@@ -1973,7 +1977,7 @@ const World = (() => {
     objects = objects.filter(o => !planned.includes(o) || o.under);
     planned = [];
     if (!secs) return;
-    const U = WALK * secs - 300, n = PALETTES.length - 1;
+    const U = WALK * secs - 300, n = PALETTES.length;
     for (let i = 0; i < n; i++) {
       const g = spawn('gate', cam.z + Math.max(140, (U * (i + 0.5)) / n));
       g.born = S.t; // fades in, in case it appears within sight
@@ -2264,6 +2268,8 @@ const World = (() => {
     get ripples() { return ripples; },
     set speedTarget(v) { S.speedTarget = v; },
     set fadeLight(on) { S.fadeLight = on; },
+    endPalette,
+    resumePalette() { nextPalette(); },
     get palette() { return { ink: INK, bg: BG, deep: css(mul(PAL.bg, 2)) }; },
     debugPalette() { nextPalette(); },
     set fadeTarget(v) { S.fadeTarget = v; },
