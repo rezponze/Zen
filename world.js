@@ -91,10 +91,8 @@ const World = (() => {
     return L >= minL ? c : mixc(c, WHITE, (minL - L) / (255 - L));
   }
   const pal = o => { const r = {}; for (const k in o) r[k] = Array.isArray(o[k]) ? o[k] : hex(o[k]); for (const k of ['flora', 'fauna', 'cool']) r[k] = lift(r[k]); return r; };
-  // the gold/brown the walk comes home to at the end
-  const GOLD = pal({ top: '#120c08', mid: '#251810', hor: '#4a2f1b', bg: '#1d140e', glow: '#ffc482', ink: '#ecbf82', flora: '#e39a5c', fauna: '#f6dcae', cool: '#c9a27a' });
-  // the palettes the walk moves through, one per torii
   const PALETTES = [
+    pal({ top: '#120c08', mid: '#251810', hor: '#4a2f1b', bg: '#1d140e', glow: '#ffc482', ink: '#ecbf82', flora: '#e39a5c', fauna: '#f6dcae', cool: '#c9a27a' }), // gold
     pal({ top: mul(hex('#344e41'), 0.5), mid: '#3a5a40', hor: '#588157', bg: mul(hex('#344e41'), 0.6), glow: '#a3b18a', ink: '#dad7cd', flora: '#a3b18a', fauna: '#dad7cd', cool: '#588157' }),
     pal({ top: mul(hex('#450920'), 0.8), mid: '#a53860', hor: '#da627d', bg: mul(hex('#450920'), 0.75), glow: '#f9dbbd', ink: '#f9dbbd', flora: '#ffa5ab', fauna: '#da627d', cool: '#a53860' }),
     pal({ top: '#0f4c5c', mid: '#5f0f40', hor: '#9a031e', bg: mul(hex('#5f0f40'), 0.55), glow: '#fb8b24', ink: '#fb8b24', flora: '#e36414', fauna: '#9a031e', cool: '#0f4c5c' }),
@@ -117,8 +115,6 @@ const World = (() => {
     palTo = PALETTES[palIdx];
     palK = 0;
   }
-  // the end of a timed walk: home to gold
-  function endPalette() { palFrom = { ...PAL }; palTo = GOLD; palIdx = -1; palK = 0; }
   function updatePalette(dt) {
     if (palK >= 1) return;
     palK = Math.min(1, palK + dt / 3.5);
@@ -1223,7 +1219,7 @@ const World = (() => {
     update(o) {
       const d = o.z - cam.z;
       if (!o.rang && d < 45 && !o.disarmed) { o.rang = true; Sound.play('finale', 0, 1); }
-      if (!o.under && d < 0) { o.under = true; if (o.disarmed) nextPalette(); }
+      if (!o.under && d < 0) { o.under = true; nextPalette(); }
       if (!o.arrived && d < 1.5) { o.arrived = true; if (!o.disarmed && arriveHook) arriveHook(); }
     },
     alive(o) { return o.z - cam.z > -40; },
@@ -1528,22 +1524,19 @@ const World = (() => {
     return o;
   }
 
+  const GATE_GAP = 120; // metres between gates, about half a minute of walking
   function spawnAt(z) {
     if (finale && z > finale.z - 240 && z < finale.z + 80) return;
     const busy = objects.some(o => LONG.has(o.type) && (o.zEnd || o.z) > z - 20);
-    const pool = POOL.filter(([n]) => !recent.includes(n) && !(busy && LONG.has(n)));
+    // gates stand alone, well apart, so each palette has time to be seen
+    const gateNear = objects.some(o => o.type === 'gate' && Math.abs(o.z - z) < GATE_GAP);
+    const pool = POOL.filter(([n]) => !recent.includes(n) && !(busy && LONG.has(n)) && !(gateNear && n === 'gate'));
     let tot = 0;
     for (const [, w] of pool) tot += w;
     let r = Math.random() * tot, type = pool[0][0];
     for (const [n, w] of pool) { r -= w; if (r <= 0) { type = n; break; } }
     recent.push(type); if (recent.length > 3) recent.shift();
     const o = spawn(type, z);
-    // gates sometimes stand in a row you walk through, one after another
-    if (type === 'gate' && Math.random() < 0.45) {
-      const n = 2 + ((Math.random() * 4) | 0);
-      let gz = z;
-      for (let i = 0; i < n; i++) { gz += rnd(9, 14); spawn('gate', gz).row = i + 1; }
-    }
     // deer and horses sometimes come in small families
     if ((type === 'deer' || type === 'horse') && Math.random() < 0.5) {
       const n = 1 + ((Math.random() * 2) | 0);
@@ -1977,9 +1970,12 @@ const World = (() => {
     objects = objects.filter(o => !planned.includes(o) || o.under);
     planned = [];
     if (!secs) return;
-    const U = WALK * secs - 300, n = PALETTES.length;
+    const U = WALK * secs - 300, n = PALETTES.length - 1;
     for (let i = 0; i < n; i++) {
-      const g = spawn('gate', cam.z + Math.max(140, (U * (i + 0.5)) / n));
+      const z = cam.z + Math.max(140, (U * (i + 0.5)) / n);
+      // clear any unpassed random gate too close to this one
+      objects = objects.filter(o => !(o.type === 'gate' && !o.under && Math.abs(o.z - z) < GATE_GAP));
+      const g = spawn('gate', z);
       g.born = S.t; // fades in, in case it appears within sight
       planned.push(g);
     }
@@ -2268,8 +2264,6 @@ const World = (() => {
     get ripples() { return ripples; },
     set speedTarget(v) { S.speedTarget = v; },
     set fadeLight(on) { S.fadeLight = on; },
-    endPalette,
-    resumePalette() { nextPalette(); },
     get palette() { return { ink: INK, bg: BG, deep: css(mul(PAL.bg, 2)) }; },
     debugPalette() { nextPalette(); },
     set fadeTarget(v) { S.fadeTarget = v; },

@@ -70,7 +70,7 @@
   function startEnding() {
     state = 'ending'; endingSince = performance.now();
     World.linger = false;
-    World.endPalette(); // the world turns to gold, then settles into its brown
+    World.fadeLight = true; // the journey dissolves into light
     Sound.fadeTo(0, 24);
     World.fadeTau = 2.2; World.fadeTarget = 1; World.speedTarget = 1.4;
   }
@@ -78,7 +78,6 @@
   function again() {
     endV.classList.remove('show');
     Sound.resume(); Sound.fadeTo(1, 4);
-    World.resumePalette();
     World.fadeTau = 2.5; World.fadeTarget = 0; World.speedTarget = World.WALK;
     state = 'walking';
     setTimer(DEFAULT_MINUTES);
