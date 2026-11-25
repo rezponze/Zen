@@ -93,7 +93,7 @@ const World = (() => {
   const pal = o => { const r = {}; for (const k in o) r[k] = Array.isArray(o[k]) ? o[k] : hex(o[k]); for (const k of ['flora', 'fauna', 'cool']) r[k] = lift(r[k]); return r; };
   const PALETTES = [
     pal({ top: '#120c08', mid: '#251810', hor: '#4a2f1b', bg: '#1d140e', glow: '#ffc482', ink: '#ecbf82', flora: '#e39a5c', fauna: '#f6dcae', cool: '#c9a27a' }), // gold
-    pal({ top: mul(hex('#344e41'), 0.5), mid: '#3a5a40', hor: '#588157', bg: mul(hex('#344e41'), 0.6), glow: '#a3b18a', ink: '#dad7cd', flora: '#a3b18a', fauna: '#dad7cd', cool: '#588157' }),
+    pal({ top: mul(hex('#344e41'), 0.5), mid: '#3a5a40', hor: '#588157', bg: mul(hex('#344e41'), 0.6), glow: '#a3b18a', ink: '#ecbf82', flora: '#a3b18a', fauna: '#e3a85f', cool: '#588157' }),
     pal({ top: mul(hex('#450920'), 0.8), mid: '#a53860', hor: '#da627d', bg: mul(hex('#450920'), 0.75), glow: '#f9dbbd', ink: '#f9dbbd', flora: '#ffa5ab', fauna: '#da627d', cool: '#a53860' }),
     pal({ top: '#0f4c5c', mid: '#5f0f40', hor: '#9a031e', bg: mul(hex('#5f0f40'), 0.55), glow: '#fb8b24', ink: '#fb8b24', flora: '#e36414', fauna: '#9a031e', cool: '#0f4c5c' }),
     pal({ top: '#335c67', mid: '#9e2a2b', hor: '#e09f3e', bg: mul(hex('#540b0e'), 0.8), glow: '#fff3b0', ink: '#fff3b0', flora: '#e09f3e', fauna: '#9e2a2b', cool: '#335c67' }),
