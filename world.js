@@ -75,15 +75,46 @@ const WEATHER_NEXT = {
 
 const World = (() => {
   // warm gold lines on a dark umber world
-  const INK = '#ecbf82', BG = '#1d140e';
-  const LIGHT = '#f4e6cc'; // the light everything dissolves into at the end
+  // ---------------- palettes ----------------
+  // Each time you walk under a torii, the world's colours drift to the next palette.
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const mul = (a, k) => a.map(v => Math.min(255, v * k));
+  const css = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+  const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+  const WHITE = [255, 255, 255];
+  const pal = o => { const r = {}; for (const k in o) r[k] = Array.isArray(o[k]) ? o[k] : hex(o[k]); return r; };
+  // roles: sky top → mid → horizon, ground (bg), lines (ink), horizon light (glow)
+  const PALETTES = [
+    pal({ top: '#120c08', mid: '#251810', hor: '#4a2f1b', bg: '#1d140e', ink: '#ecbf82', glow: '#ffc482' }), // gold
+    pal({ top: mul(hex('#344e41'), 0.5), mid: '#3a5a40', hor: '#588157', bg: mul(hex('#344e41'), 0.6), ink: '#dad7cd', glow: '#a3b18a' }),
+    pal({ top: mul(hex('#450920'), 0.8), mid: '#a53860', hor: '#da627d', bg: mul(hex('#450920'), 0.75), ink: '#ffa5ab', glow: '#f9dbbd' }),
+    pal({ top: '#0f4c5c', mid: '#5f0f40', hor: '#9a031e', bg: mul(hex('#5f0f40'), 0.55), ink: '#fb8b24', glow: '#e36414' }),
+    pal({ top: '#335c67', mid: '#9e2a2b', hor: '#e09f3e', bg: mul(hex('#540b0e'), 0.8), ink: '#fff3b0', glow: '#fff3b0' }),
+  ];
+  let palIdx = 0, palFrom = PALETTES[0], palTo = PALETTES[0], palK = 1;
+  const PAL = { ...PALETTES[0] };
+  let INK = css(PAL.ink), BG = css(PAL.bg), DEEP = css(mul(PAL.bg, 0.62));
+  function nextPalette() {
+    palFrom = { ...PAL };
+    palIdx = (palIdx + 1) % PALETTES.length;
+    palTo = PALETTES[palIdx];
+    palK = 0;
+  }
+  function updatePalette(dt) {
+    if (palK >= 1) return;
+    palK = Math.min(1, palK + dt / 3.5);
+    const k = smooth(0, 1, palK);
+    for (const r in PAL) PAL[r] = mixc(palFrom[r], palTo[r], k);
+    INK = css(PAL.ink); BG = css(PAL.bg); DEEP = css(mul(PAL.bg, 0.62));
+  }
   const SPAWN = 620;
   const WALK = 4.2; // walking speed, m/s
   const cam = { x: 0, y: 1.7, z: 0, yaw: 0, cy: 1, sy: 0 };
   const S = {
     W: 1, H: 1, F: 1, cx: 0, hy: 0, t: 0,
     speed: 1.2, speedTarget: 1.2,
-    fade: 1, fadeTarget: 0.45, fadeTau: 3, climb: 0, fadeColor: BG,
+    fade: 1, fadeTarget: 0.45, fadeTau: 3, climb: 0, fadeLight: false,
     fogFar: 520,
     weather: { name: 'clear', cur: { ...WEATHER.clear }, tgt: { ...WEATHER.clear }, next: 90 },
     // time of day: 0 dusk → night → dawn → golden day → dusk, over DAY seconds
@@ -386,9 +417,9 @@ const World = (() => {
     if (a < 0.01) return;
     const r = 5.5 * scale * p.s;
     const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-    g.addColorStop(0, 'rgba(255,190,120,0.35)');
-    g.addColorStop(0.4, 'rgba(240,150,80,0.12)');
-    g.addColorStop(1, 'rgba(240,150,80,0)');
+    g.addColorStop(0, rgba(PAL.glow, 0.35));
+    g.addColorStop(0.4, rgba(PAL.glow, 0.12));
+    g.addColorStop(1, rgba(PAL.glow, 0));
     ctx.globalAlpha = Math.min(1, a * (1 + o.excite + (o.lit || 0) * 1.3));
     ctx.fillStyle = g;
     ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
@@ -405,7 +436,7 @@ const World = (() => {
       const q = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([u, v]) => project(x + u, h, z + v));
       if (q.every(Boolean)) {
         ctx.globalAlpha = a * lit * 0.32;
-        ctx.fillStyle = 'rgb(255,186,110)';
+        ctx.fillStyle = css(PAL.glow);
         ctx.beginPath(); q.forEach((P, i) => (i ? ctx.lineTo(P.x, P.y) : ctx.moveTo(P.x, P.y))); ctx.closePath(); ctx.fill();
         ctx.fillStyle = BG;
       }
@@ -428,6 +459,7 @@ const World = (() => {
       const d = o.z - cam.z;
       // lights up together with its bell; a row of gates lights one by one
       if (d < T.gate.trig) o.lit = Math.min(1, o.lit + dt * 1.6);
+      if (!o.under && d < 0) { o.under = true; nextPalette(); }
       // a rare moment: a paper lantern drifts up from a gate far ahead
       if (!o.lchk && d < 130) { o.lchk = true; if (Math.random() < 0.1) { const l = spawn('lantern', o.z + 0.5); l.x = o.x + rnd(-0.8, 0.8); } }
     },
@@ -1171,6 +1203,7 @@ const World = (() => {
     update(o) {
       const d = o.z - cam.z;
       if (!o.rang && d < 45 && !o.disarmed) { o.rang = true; Sound.play('finale', 0, 1); }
+      if (!o.under && d < 0) { o.under = true; nextPalette(); }
       if (!o.arrived && d < 1.5) { o.arrived = true; if (!o.disarmed && arriveHook) arriveHook(); }
     },
     alive(o) { return o.z - cam.z > -40; },
@@ -1204,14 +1237,14 @@ const World = (() => {
       const fl = 0.85 + 0.15 * Math.sin(S.t * 7 + o.ph) * Math.sin(S.t * 3.1);
       const r = Math.max(10, 2.4 * p.s);
       const g = ctx.createRadialGradient(p.x, p.y - 0.35 * p.s, 0, p.x, p.y - 0.35 * p.s, r);
-      g.addColorStop(0, 'rgba(255,200,130,0.5)'); g.addColorStop(0.3, 'rgba(250,160,80,0.16)'); g.addColorStop(1, 'rgba(250,160,80,0)');
+      g.addColorStop(0, rgba(PAL.glow, 0.5)); g.addColorStop(0.3, rgba(PAL.glow, 0.16)); g.addColorStop(1, rgba(PAL.glow, 0));
       ctx.globalAlpha = a * fl; ctx.fillStyle = g;
       ctx.fillRect(p.x - r, p.y - 0.35 * p.s - r, r * 2, r * 2);
       ctx.fillStyle = BG;
       const sw = Math.sin(S.t * 0.9 + o.ph) * 0.06;
       billboard(ctx, o, o.x, o.y, o.z, 0.5, 0.9, c => {
         c.rotate(sw);
-        c.fillStyle = `rgba(255,190,120,${0.32 * fl})`;
+        c.fillStyle = rgba(PAL.glow, 0.32 * fl);
         c.beginPath();
         c.moveTo(-0.2, 0.04); c.bezierCurveTo(-0.34, 0.2, -0.34, 0.52, -0.2, 0.68);
         c.lineTo(0.2, 0.68); c.bezierCurveTo(0.34, 0.52, 0.34, 0.2, 0.2, 0.04); c.closePath();
@@ -1221,7 +1254,7 @@ const World = (() => {
         c.moveTo(-0.16, 0.68); c.lineTo(-0.16, 0.74); c.lineTo(0.16, 0.74); c.lineTo(0.16, 0.68);
         c.moveTo(-0.15, 0.04); c.lineTo(-0.15, -0.01); c.lineTo(0.15, -0.01); c.lineTo(0.15, 0.04);
         c.stroke();
-        c.fillStyle = `rgba(255,235,190,${fl})`;
+        c.fillStyle = rgba(mixc(PAL.glow, WHITE, 0.6), fl);
         c.beginPath(); c.ellipse(0, 0.14, 0.035, 0.06, 0, 0, TAU); c.fill();
       }, 1 * smooth(0, 3, o.life) * (1 - smooth(o.dur - 10, o.dur, o.life)));
     },
@@ -1407,7 +1440,7 @@ const World = (() => {
         const [A, B, C] = o.F[i].map(v => P[v]);
         const sh = o.shade[i];
         ctx.globalAlpha = a * 0.92;
-        ctx.fillStyle = `rgb(${Math.round(29 + sh * 34)},${Math.round(20 + sh * 20)},${Math.round(14 + sh * 10)})`;
+        ctx.fillStyle = css(mixc(PAL.bg, PAL.hor, sh * 0.7));
         ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(C.x, C.y); ctx.closePath();
         ctx.fill();
         ctx.globalAlpha = a * (0.25 + sh * 0.4);
@@ -1853,6 +1886,7 @@ const World = (() => {
     S.t += dt;
     S.speed += (S.speedTarget - S.speed) * (1 - Math.exp(-dt / 4));
     S.fade += (S.fadeTarget - S.fade) * (1 - Math.exp(-dt / S.fadeTau));
+    updatePalette(dt);
     updateTime(dt);
     S.lingerK += (S.lingerT - S.lingerK) * (1 - Math.exp(-dt / 0.8));
     const v = S.speed * (1 - S.lingerK);
@@ -1896,12 +1930,13 @@ const World = (() => {
   // ---------------- time of day ----------------
   // A slow day: dusk → night → dawn → golden day → dusk. A 20 minute walk is dusk to dawn.
   const DAY = 1800;
+  // how the time of day shapes the palette's sky: brightness of sky and horizon, glow, and dawn's lift toward the light
   const SKY_KEYS = [
-    [0.0, { top: [18, 12, 8], mid: [37, 24, 16], hor: [74, 47, 27], g0: [46, 30, 19], glow: 0.55, gc: [255, 196, 130] }], // dusk
-    [0.17, { top: [6, 6, 12], mid: [12, 11, 20], hor: [36, 27, 34], g0: [26, 19, 18], glow: 0.22, gc: [225, 185, 150] }], // night
-    [0.45, { top: [5, 5, 11], mid: [11, 10, 19], hor: [34, 25, 33], g0: [25, 18, 18], glow: 0.2, gc: [225, 185, 150] }],
-    [0.6, { top: [34, 28, 40], mid: [88, 58, 52], hor: [196, 132, 90], g0: [66, 44, 30], glow: 0.9, gc: [255, 222, 175] }], // dawn
-    [0.76, { top: [28, 20, 14], mid: [58, 38, 24], hor: [112, 74, 44], g0: [52, 35, 22], glow: 0.7, gc: [255, 205, 145] }], // golden day
+    [0.0, { sky: 1, hor: 1, glow: 0.55, lift: 0 }], // dusk
+    [0.17, { sky: 0.38, hor: 0.45, glow: 0.22, lift: 0 }], // night
+    [0.45, { sky: 0.33, hor: 0.42, glow: 0.2, lift: 0 }],
+    [0.6, { sky: 1.6, hor: 1.2, glow: 0.9, lift: 0.5 }], // dawn
+    [0.76, { sky: 1.3, hor: 1.3, glow: 0.7, lift: 0.1 }], // golden day
     [1.0, null],
   ];
   SKY_KEYS[SKY_KEYS.length - 1][1] = SKY_KEYS[0][1];
@@ -1910,7 +1945,7 @@ const World = (() => {
     while (i < SKY_KEYS.length - 2 && t > SKY_KEYS[i + 1][0]) i++;
     const [t0, A] = SKY_KEYS[i], [t1, B] = SKY_KEYS[i + 1];
     const k = smooth(t0, t1, t), out = {};
-    for (const key in A) out[key] = Array.isArray(A[key]) ? A[key].map((v, j) => lerp(v, B[key][j], k)) : lerp(A[key], B[key], k);
+    for (const key in A) out[key] = lerp(A[key], B[key], k);
     return out;
   }
   // a timed walk always goes from dusk into night, whatever its length
@@ -1927,7 +1962,13 @@ const World = (() => {
     const t = S.tod;
     S.night = smooth(0.07, 0.2, t) * (1 - smooth(0.46, 0.58, t));
     S.dawn = smooth(0.5, 0.6, t) * (1 - smooth(0.64, 0.76, t));
-    S.sky = skyAt(t);
+    const f = skyAt(t), NIGHT = [6, 7, 16];
+    const hor = mixc(mul(PAL.hor, f.hor), PAL.glow, f.lift);
+    S.sky = {
+      top: mixc(mul(PAL.top, f.sky), NIGHT, S.night * 0.4),
+      mid: mixc(mul(PAL.mid, f.sky), NIGHT, S.night * 0.3),
+      hor, g0: mixc(PAL.bg, hor, 0.35), gc: PAL.glow, glow: f.glow,
+    };
   }
 
   // stars and a thin moon, fixed in the sky as you turn
@@ -1938,7 +1979,7 @@ const World = (() => {
   function drawStars(ctx) {
     const n = S.night * (1 - S.weather.cur.mist * 0.85) + S.dawn * 0.15;
     if (n < 0.01) return;
-    ctx.fillStyle = '#ffe9c4';
+    ctx.fillStyle = css(mixc(PAL.ink, WHITE, 0.5));
     for (const s of STARS) {
       const rel = wrapA(s.az - cam.yaw);
       if (Math.abs(rel) > 1.2) continue;
@@ -1954,11 +1995,11 @@ const World = (() => {
     if (Math.abs(rel) < 1.2) {
       const x = S.cx + Math.tan(rel) * S.F, y = S.hy - Math.tan(MOON.el) * S.F * 0.8, r = Math.max(9, S.F * 0.022);
       const g = ctx.createRadialGradient(x, y, 0, x, y, r * 6);
-      g.addColorStop(0, 'rgba(255,225,180,0.16)'); g.addColorStop(1, 'rgba(255,225,180,0)');
+      g.addColorStop(0, rgba(mixc(PAL.ink, WHITE, 0.4), 0.16)); g.addColorStop(1, rgba(PAL.ink, 0));
       ctx.globalAlpha = n; ctx.fillStyle = g; ctx.fillRect(x - r * 6, y - r * 6, r * 12, r * 12);
       ctx.globalAlpha = n * 0.25; ctx.lineWidth = 0.8;
       ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
-      ctx.globalAlpha = n * 0.85; ctx.fillStyle = '#ffe2b4';
+      ctx.globalAlpha = n * 0.85; ctx.fillStyle = css(mixc(PAL.ink, WHITE, 0.4));
       ctx.beginPath();
       for (let i = 0; i <= 20; i++) { const th = -Math.PI / 2 + (i / 20) * Math.PI; ctx.lineTo(x + r * Math.cos(th), y + r * Math.sin(th)); }
       for (let i = 20; i >= 0; i--) { const th = -Math.PI / 2 + (i / 20) * Math.PI; ctx.lineTo(x + r * 0.3 * Math.cos(th), y + r * Math.sin(th)); }
@@ -2000,9 +2041,9 @@ const World = (() => {
       const a = fogA(p.d) * k * pulse;
       if (a < 0.01) continue;
       const r = Math.max(1.1, 0.03 * p.s);
-      ctx.globalAlpha = a * 0.16; ctx.fillStyle = '#ffc870';
+      ctx.globalAlpha = a * 0.16; ctx.fillStyle = css(PAL.glow);
       ctx.beginPath(); ctx.arc(p.x, p.y, r * 6, 0, TAU); ctx.fill();
-      ctx.globalAlpha = a; ctx.fillStyle = '#fff0c4';
+      ctx.globalAlpha = a; ctx.fillStyle = css(mixc(PAL.glow, WHITE, 0.6));
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
     }
     ctx.fillStyle = BG;
@@ -2055,7 +2096,7 @@ const World = (() => {
     const x = vanishX(), y = S.hy, R0 = Math.min(S.W, S.H), rMax = R0 * 0.13;
     const r = R0 * (0.035 + 0.095 * B.v);
     const g = ctx.createRadialGradient(x, y, 0, x, y, r * 1.6);
-    g.addColorStop(0, 'rgba(255,205,145,0.18)'); g.addColorStop(1, 'rgba(255,205,145,0)');
+    g.addColorStop(0, rgba(PAL.glow, 0.18)); g.addColorStop(1, rgba(PAL.glow, 0));
     ctx.globalAlpha = B.alpha; ctx.fillStyle = g; ctx.fillRect(x - r * 1.6, y - r * 1.6, r * 3.2, r * 3.2);
     ctx.lineWidth = 1.2;
     ctx.globalAlpha = B.alpha * 0.6; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
@@ -2092,20 +2133,20 @@ const World = (() => {
   }
   function drawSky(ctx) {
     const W = S.W, H = S.H, hy = S.hy, mist = S.weather.cur.mist;
-    const K = S.sky || skyAt(S.tod), rgb = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+    const K = S.sky, rgb = css;
     let g = ctx.createLinearGradient(0, 0, 0, hy);
     g.addColorStop(0, rgb(K.top)); g.addColorStop(0.7, rgb(K.mid)); g.addColorStop(1, rgb(K.hor));
     ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, hy + 1);
     g = ctx.createLinearGradient(0, hy, 0, H);
-    g.addColorStop(0, rgb(K.g0)); g.addColorStop(0.25, '#1d140e'); g.addColorStop(1, '#120c08');
+    g.addColorStop(0, rgb(K.g0)); g.addColorStop(0.25, BG); g.addColorStop(1, DEEP);
     ctx.fillStyle = g; ctx.fillRect(0, hy, W, H - hy);
     drawStars(ctx);
     const vx = vanishX();
     const r = W * (0.55 + mist * 0.3);
-    const [cr, cg, cb] = K.gc.map(v => v | 0), gl = K.glow;
+    const gl = K.glow;
     g = ctx.createRadialGradient(vx, hy, 0, vx, hy, r);
-    g.addColorStop(0, `rgba(${cr},${cg},${cb},${gl})`); g.addColorStop(0.08, `rgba(${cr - 15},${cg - 36},${cb - 40},${gl * 0.5})`);
-    g.addColorStop(0.35, `rgba(${cr - 55},${cg - 76},${cb - 70},${gl * 0.15})`); g.addColorStop(1, 'rgba(200,120,60,0)');
+    g.addColorStop(0, rgba(K.gc, gl)); g.addColorStop(0.08, rgba(mixc(K.gc, K.hor, 0.25), gl * 0.5));
+    g.addColorStop(0.35, rgba(mixc(K.gc, K.hor, 0.6), gl * 0.15)); g.addColorStop(1, rgba(K.hor, 0));
     ctx.fillStyle = g; ctx.fillRect(vx - r, hy - r, r * 2, r * 2);
     // the bright horizon line
     ctx.globalAlpha = (0.2 + gl * 0.3) * (1 - mist * 0.6);
@@ -2167,7 +2208,7 @@ const World = (() => {
 
     if (S.fade > 0.002) {
       ctx.globalAlpha = clamp(S.fade, 0, 1);
-      ctx.fillStyle = S.fadeColor;
+      ctx.fillStyle = S.fadeLight ? css(mixc(PAL.ink, WHITE, 0.6)) : BG;
       ctx.fillRect(0, 0, S.W, S.H);
       ctx.fillStyle = BG;
     }
@@ -2185,7 +2226,9 @@ const World = (() => {
     get objects() { return objects; },
     get ripples() { return ripples; },
     set speedTarget(v) { S.speedTarget = v; },
-    set fadeLight(on) { S.fadeColor = on ? LIGHT : BG; },
+    set fadeLight(on) { S.fadeLight = on; },
+    get palette() { return { ink: INK, bg: BG, deep: css(mul(PAL.bg, 2)) }; },
+    debugPalette() { nextPalette(); },
     set fadeTarget(v) { S.fadeTarget = v; },
     set fadeTau(v) { S.fadeTau = v; },
     get weather() { return S.weather; },

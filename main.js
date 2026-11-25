@@ -171,7 +171,7 @@
   });
 
   // ---------- loop ----------
-  let last = performance.now();
+  let last = performance.now(), lastInk = '';
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -187,6 +187,13 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     World.draw(ctx);
     bloom();
+    // the page's own colours (menu, veils) follow the world's palette
+    const pal = World.palette;
+    if (pal.ink !== lastInk) {
+      lastInk = pal.ink;
+      const st = document.documentElement.style;
+      st.setProperty('--ink', pal.ink); st.setProperty('--bg', pal.bg); st.setProperty('--deep', pal.deep);
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

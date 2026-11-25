@@ -37,17 +37,17 @@
     }
     #ui.show { opacity: 1; pointer-events: auto; }
     #ui button {
-      all: unset; cursor: pointer; padding: 8px 7px; color: rgba(236, 191, 130, .3); transition: color .4s ease;
+      all: unset; cursor: pointer; padding: 8px 7px; color: color-mix(in srgb, var(--ink) 30%, transparent); transition: color .4s ease;
     }
-    #ui button:hover { color: rgba(236, 191, 130, .75); }
-    #ui button.on { color: rgba(236, 191, 130, .8); }
+    #ui button:hover { color: color-mix(in srgb, var(--ink) 75%, transparent); }
+    #ui button.on { color: color-mix(in srgb, var(--ink) 80%, transparent); }
     #ui button.off { text-decoration: line-through; }
-    #ui .sep { color: rgba(236, 191, 130, .2); padding: 0 8px; }
-    #ui button:focus-visible { outline: 1px solid rgba(236, 191, 130, .4); outline-offset: -2px; }
+    #ui .sep { color: color-mix(in srgb, var(--ink) 20%, transparent); padding: 0 8px; }
+    #ui button:focus-visible { outline: 1px solid color-mix(in srgb, var(--ink) 40%, transparent); outline-offset: -2px; }
   </style>
 </head>
 <body>
-  <canvas id="world" aria-label="A golden wireframe valley with a path to the horizon"></canvas>
+  <canvas id="world" aria-label="A glowing wireframe valley with a path to the horizon"></canvas>
 
   <div id="intro" class="veil">
     <div class="title">zen</div>
