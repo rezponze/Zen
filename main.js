@@ -48,7 +48,8 @@
   World.setArriveHook(() => { if (state === 'walking' && minutes) startEnding(); });
 
   // ---------- session state ----------
-  let state = 'intro', minutes = 0, endAt = 0, endingSince = 0, finaleSet = false;
+  const DEFAULT_MINUTES = 5;
+  let state = 'intro', minutes = DEFAULT_MINUTES, endAt = 0, endingSince = 0, finaleSet = false;
 
   function setTimer(m) {
     minutes = m;
@@ -56,6 +57,7 @@
     finaleSet = false;
     World.cancelFinale();
     World.setTimeline(m * 60);
+    World.planGates(m * 60);
     timerBtns.forEach(b => b.classList.toggle('on', +b.dataset.m === m));
   }
   function begin() {
@@ -78,7 +80,7 @@
     Sound.resume(); Sound.fadeTo(1, 4);
     World.fadeTau = 2.5; World.fadeTarget = 0; World.speedTarget = World.WALK;
     state = 'walking';
-    setTimer(0);
+    setTimer(DEFAULT_MINUTES);
   }
 
   // ---------- UI ----------

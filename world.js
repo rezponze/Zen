@@ -420,7 +420,7 @@ const World = (() => {
     g.addColorStop(0, rgba(PAL.glow, 0.35));
     g.addColorStop(0.4, rgba(PAL.glow, 0.12));
     g.addColorStop(1, rgba(PAL.glow, 0));
-    ctx.globalAlpha = Math.min(1, a * (1 + o.excite + (o.lit || 0) * 1.3));
+    ctx.globalAlpha = Math.min(1, a * (1 + o.excite + (o.lit || 0) * 1.3)) * (o.fi ?? 1);
     ctx.fillStyle = g;
     ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
     ctx.fillStyle = BG;
@@ -428,7 +428,7 @@ const World = (() => {
   function platform(ctx, o, x, z, w, d, h) {
     const p = project(x, 0, z);
     if (!p) return;
-    const a = fogA(p.d);
+    const a = fogA(p.d) * (o.fi ?? 1);
     if (a < 0.01) return;
     const lit = o.lit || 0;
     if (lit > 0.01) {
@@ -464,6 +464,7 @@ const World = (() => {
       if (!o.lchk && d < 130) { o.lchk = true; if (Math.random() < 0.1) { const l = spawn('lantern', o.z + 0.5); l.x = o.x + rnd(-0.8, 0.8); } }
     },
     draw(ctx, o) {
+      o.fi = o.born != null ? smooth(0, 3, S.t - o.born) : 1;
       gateGlow(ctx, o, o.x, o.z, 1);
       platform(ctx, o, o.x, o.z, 3.4, 1.3, 0.35);
       billboard(ctx, o, o.x, 0.35, o.z, 4.2, 5.8, (c, lw) => {
@@ -482,7 +483,7 @@ const World = (() => {
         c.moveTo(-4.15, 5.2); c.lineTo(-3.9, 4.85);
         c.moveTo(4.15, 5.2); c.lineTo(3.9, 4.85);
         c.stroke();
-      });
+      }, o.fi);
     },
   };
 
@@ -1948,6 +1949,20 @@ const World = (() => {
     for (const key in A) out[key] = lerp(A[key], B[key], k);
     return out;
   }
+  // a timed walk passes enough gates to show every palette before the grand gate at the end
+  let planned = [];
+  function planGates(secs) {
+    objects = objects.filter(o => !planned.includes(o) || o.under);
+    planned = [];
+    if (!secs) return;
+    const U = WALK * secs - 300, n = PALETTES.length - 1;
+    for (let i = 0; i < n; i++) {
+      const g = spawn('gate', cam.z + Math.max(140, (U * (i + 0.5)) / n));
+      g.born = S.t; // fades in, in case it appears within sight
+      planned.push(g);
+    }
+  }
+
   // a timed walk always goes from dusk into night, whatever its length
   function setTimeline(secs) {
     if (!secs) { S.todRate = 1 / DAY; return; }
@@ -2236,6 +2251,6 @@ const World = (() => {
     set breathMode(m) { S.breath.mode = m; S.breath.t = 0; S.breath.idx = -1; },
     get env() { return { night: S.night, dawn: S.dawn, breath: S.breath.mode ? S.breath.v : -1 }; },
     debugTime(t) { S.tod = t; },
-    setTimeline, WALK,
+    setTimeline, planGates, WALK,
   };
 })();
