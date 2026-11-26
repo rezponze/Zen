@@ -70,7 +70,7 @@
   function startEnding() {
     state = 'ending'; endingSince = performance.now();
     World.linger = false;
-    World.fadeLight = true; // the journey dissolves into light
+    World.fadeLight = false; // the journey dissolves into the night
     Sound.fadeTo(0, 24);
     World.fadeTau = 2.2; World.fadeTarget = 1; World.speedTarget = 1.4;
   }
