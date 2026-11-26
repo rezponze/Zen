@@ -1628,7 +1628,7 @@ const World = (() => {
   // only natural things, plus the zen gates, the bridge and the bench
   const POOL = [
     ['tree', 13], ['pine', 14], ['greattree', 6], ['obelisk', 5], ['stones', 7], ['gate', 6], ['bench', 3], ['bridge', 2],
-    ['deer', 7], ['horse', 5], ['fox', 4], ['fish', 2], ['butterflies', 4], ['pond', 4], ['grass', 6], ['river', 3],
+    ['deer', 9.5], ['horse', 7], ['fox', 5.5], ['fish', 2], ['butterflies', 4], ['pond', 5.5], ['grass', 6], ['river', 3],
   ];
   const LONG = new Set(['river', 'grass', 'bridge']);
 
