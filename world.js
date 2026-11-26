@@ -128,8 +128,8 @@ const World = (() => {
   const cam = { x: 0, y: 1.7, z: 0, yaw: 0, cy: 1, sy: 0 };
   const S = {
     W: 1, H: 1, F: 1, cx: 0, hy: 0, t: 0,
-    speed: 1.2, speedTarget: 1.2,
-    fade: 1, fadeTarget: 0.45, fadeTau: 3, climb: 0,
+    speed: 0, speedTarget: 0, // standing still until the walk begins
+    fade: 1, fadeTarget: 1, fadeTau: 3, climb: 0, // a flat veil until the first touch
     fogFar: 520,
     weather: { name: 'clear', cur: { ...WEATHER.clear }, tgt: { ...WEATHER.clear }, next: 90 },
     // time of day: 0 dusk → night → dawn → golden day → dusk, over DAY seconds
