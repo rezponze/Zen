@@ -99,7 +99,7 @@ const World = (() => {
     pal({ top: '#060608', mid: '#141518', hor: '#34353a', bg: '#0b0b0d', glow: '#f0c470', ink: '#dcaa52', flora: '#a4a6ad', fauna: '#e8b860', cool: '#7c7e86' }), // night: black, grey, gold
   ];
   const ROLE = {
-    tree: 'flora', greattree: 'flora', pine: 'flora', grass: 'flora',
+    obelisk: 'cool', tree: 'flora', greattree: 'flora', pine: 'flora', grass: 'flora',
     deer: 'fauna', horse: 'fauna', fox: 'fauna', birds: 'fauna', butterflies: 'fauna', heron: 'fauna', fish: 'fauna',
     pond: 'cool', river: 'cool', stones: 'cool', cloud: 'cool', peak: 'cool', mountains: 'cool',
   };
@@ -390,23 +390,88 @@ const World = (() => {
       o.side = side(r);
       o.off = r() < 0.3 ? 16 + r() * 30 : 4 + r() * 10;
       o.x = pathX(o.z) + o.side * o.off;
-      o.h = 6.5 + r() * 6; o.tiers = 5 + ((r() * 4) | 0); o.w0 = 1.5 + r() * 0.9; o.ph = r() * TAU;
+      o.h = 6.5 + r() * 6; o.w0 = 1.5 + r() * 0.9; o.ph = r() * TAU;
+      const n = 6 + ((r() * 4) | 0);
+      o.tiers = [];
+      for (let i = 0; i < n; i++) {
+        const f = i / n;
+        const t = { y: o.h * (0.2 + 0.74 * f), w: o.w0 * (1 - f * 0.92) * (0.85 + r() * 0.3), droop: 0.28 + r() * 0.22, nd: [] };
+        // needles hanging from each bough
+        const k = 3 + ((t.w * 3) | 0);
+        for (let j = 1; j <= k; j++) t.nd.push({ u: j / (k + 1), l: 0.16 + r() * 0.14 });
+        t.wl = t.w * (0.9 + r() * 0.2); t.wr = t.w * (0.9 + r() * 0.2);
+        o.tiers.push(t);
+      }
     },
     draw(ctx, o) {
       billboard(ctx, o, o.x, 0, o.z, o.w0 + 0.3, o.h, (c, lw) => {
         const sw = (0.04 + S.weather.cur.wind * 0.18 + o.excite * 0.2) * Math.sin(S.t * 1.2 + o.ph);
-        c.lineWidth = lw * 2.2;
-        c.beginPath(); c.moveTo(0, 0); c.lineTo(sw * o.h * 0.5, o.h); c.stroke();
+        const top = o.h * 1.04;
+        // trunk, flaring a little at the foot
+        c.lineWidth = lw * 2.4;
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(sw * top * 0.5, top); c.stroke();
+        c.lineWidth = lw * 1.2;
+        c.beginPath(); c.moveTo(-0.35, 0); c.quadraticCurveTo(-0.05, 0.08, 0, 0.5); c.moveTo(0.35, 0); c.quadraticCurveTo(0.05, 0.08, 0, 0.5); c.stroke();
+        // boughs: each tier sweeps out and droops, with needles hanging below
         c.lineWidth = lw;
         c.beginPath();
-        for (let i = 0; i < o.tiers; i++) {
-          const f = i / o.tiers;
-          const y = o.h * 0.22 + o.h * 0.72 * f;
-          const w = o.w0 * (1 - f) + 0.2;
-          const tx = sw * o.h * 0.5 * (y / o.h);
-          c.moveTo(tx - w, y - 0.15); c.lineTo(tx, y + o.h * 0.18); c.lineTo(tx + w, y - 0.15);
+        for (const t of o.tiers) {
+          const tx = sw * top * 0.5 * (t.y / top);
+          const yb = t.y + o.h * 0.07;
+          for (const [s, w] of [[-1, t.wl], [1, t.wr]]) {
+            const ex = tx + s * w, ey = t.y - t.droop;
+            c.moveTo(tx, yb); c.quadraticCurveTo(tx + s * w * 0.55, yb, ex, ey);
+            for (const nd of t.nd) {
+              const u = nd.u, it = 1 - u;
+              const px = it * it * tx + 2 * it * u * (tx + s * w * 0.55) + u * u * ex;
+              const py = it * it * yb + 2 * it * u * yb + u * u * ey;
+              c.moveTo(px, py); c.lineTo(px + s * nd.l * 0.35, py - nd.l);
+            }
+          }
         }
+        // the leader at the very top
+        const lx = sw * top * 0.5;
+        c.moveTo(lx, top); c.lineTo(lx - 0.18, top - 0.45); c.moveTo(lx, top); c.lineTo(lx + 0.18, top - 0.45);
         c.stroke();
+      });
+    },
+  };
+
+  // a standing stone obelisk: tapered shaft, pointed cap, a low plinth
+  T.obelisk = {
+    trig: 22, sound: 'stones',
+    init(o, r) {
+      o.side = side(r);
+      o.off = 3 + r() * 1.4;
+      o.x = pathX(o.z) + o.side * o.off;
+      o.h = 3.2 + r() * 2.2; o.w = 0.34 + r() * 0.12; o.lean = (r() - 0.5) * 0.03;
+      o.cracks = [];
+      for (let i = 0; i < 2; i++) o.cracks.push({ y: 0.2 + r() * 0.6, l: 0.1 + r() * 0.2, s: r() < 0.5 ? -1 : 1 });
+    },
+    draw(ctx, o) {
+      billboard(ctx, o, o.x, 0, o.z, o.w * 2.6, o.h + 0.6, (c, lw) => {
+        const h = o.h, w = o.w, tw = w * 0.62, cap = w * 1.25;
+        c.rotate(o.lean);
+        c.fillStyle = BG;
+        // plinth: two steps
+        c.beginPath();
+        c.rect(-w * 1.9, 0, w * 3.8, 0.18); c.rect(-w * 1.45, 0.18, w * 2.9, 0.16);
+        c.fill(); c.stroke();
+        // shaft with the near edge showing two faces
+        c.beginPath();
+        c.moveTo(-w, 0.34); c.lineTo(-tw, h); c.lineTo(0, h + cap); c.lineTo(tw, h); c.lineTo(w, 0.34); c.closePath();
+        c.fill(); c.stroke();
+        c.beginPath();
+        c.moveTo(w * 0.18, 0.34); c.lineTo(tw * 0.18, h); c.lineTo(0, h + cap);
+        c.moveTo(-tw, h); c.lineTo(tw, h);
+        c.globalAlpha *= 0.55; c.stroke();
+        // weathering: a couple of hairline cracks
+        c.beginPath();
+        for (const k of o.cracks) {
+          const y = 0.34 + (h - 0.34) * k.y, x = k.s * lerp(w, tw, k.y);
+          c.moveTo(x, y); c.lineTo(x - k.s * k.l, y - k.l * 0.6); c.lineTo(x - k.s * k.l * 1.4, y - k.l * 0.4);
+        }
+        c.globalAlpha *= 0.7; c.stroke();
       });
     },
   };
@@ -1416,17 +1481,20 @@ const World = (() => {
       const n = 3 + ((r() * 6) | 0);
       for (let i = 0; i < n; i++) {
         const k = Math.ceil(i / 2), s = i % 2 ? 1 : -1;
-        o.m.push({ dx: -o.dir * k * 1.5 * (0.8 + r() * 0.4), dy: (r() - 0.5) * 0.8, dz: s * k * 1.4 + (r() - 0.5), ph: r() * TAU, rate: 5 + r() * 2, size: 0.7 + r() * 0.4, vy: 0 });
+        o.m.push({ dx: -o.dir * k * 1.5 * (0.8 + r() * 0.4), dy: (r() - 0.5) * 0.8, dz: s * k * 1.4 + (r() - 0.5), ph: r() * TAU, rate: 5 + r() * 2, size: 0.7 + r() * 0.4, vy: 0, fp: r() * TAU });
       }
     },
     update(o, dt) {
-      o.x += o.dir * o.v * dt; o.z += o.vz * dt; o.life -= dt;
-      for (const m of o.m) { m.dy += m.vy * dt; m.vy *= Math.exp(-dt * 0.7); }
+      const boost = o.boost || 0;
+      o.x += o.dir * o.v * (1 + boost * 2.2) * dt; o.z += o.vz * dt; o.life -= dt;
+      o.y += boost * 3 * dt;
+      for (const m of o.m) { m.dy += m.vy * dt; m.vy *= Math.exp(-dt * 0.7); m.fp += dt * m.rate * (1 + boost * 2.4); }
+      o.boost = boost * Math.exp(-dt * 0.3);
       if (!o.passed && Math.abs(o.x - pathX(o.z)) < 35) { o.passed = true; sing(o, 'birds', 0.75); }
       else if (o.passed && Math.random() < dt * 0.05) sing(o, 'birds', 0.45);
     },
     alive(o) { return o.life > 0 && o.z - cam.z > -5; },
-    touch(o) { for (const m of o.m) { m.vy = 2.5 + Math.random() * 3.5; m.rate *= 1.15; } },
+    touch(o) { o.boost = 1; o.life = Math.max(o.life, 25); for (const m of o.m) m.vy = 2.5 + Math.random() * 3.5; },
     draw(ctx, o) {
       const b = bbNew();
       for (const m of o.m) {
@@ -1435,7 +1503,7 @@ const World = (() => {
         const a = fogA(p.d) * (1 + o.excite * 0.5);
         if (a < 0.004) continue;
         o.sx = p.x;
-        const sz = Math.max(2.4, m.size * p.s), w = sz, up = Math.sin(S.t * m.rate * (1 + o.excite) + m.ph) * sz * 0.5;
+        const sz = Math.max(2.4, m.size * p.s), w = sz, up = Math.sin(m.fp) * sz * 0.5;
         ctx.globalAlpha = Math.min(1, a);
         ctx.lineWidth = 1;
         // sharp chevrons, like the reference's pixel birds
@@ -1559,7 +1627,7 @@ const World = (() => {
   // ---------------- spawning ----------------
   // only natural things, plus the zen gates, the bridge and the bench
   const POOL = [
-    ['tree', 18], ['pine', 10], ['greattree', 7], ['stones', 7], ['gate', 6], ['bench', 3], ['bridge', 2],
+    ['tree', 13], ['pine', 14], ['greattree', 6], ['obelisk', 5], ['stones', 7], ['gate', 6], ['bench', 3], ['bridge', 2],
     ['deer', 7], ['horse', 5], ['fox', 4], ['fish', 2], ['butterflies', 4], ['pond', 4], ['grass', 6], ['river', 3],
   ];
   const LONG = new Set(['river', 'grass', 'bridge']);
@@ -1598,10 +1666,26 @@ const World = (() => {
       }
     }
     // trees like company: sometimes a small grove
-    if ((type === 'tree' || type === 'pine' || type === 'greattree') && Math.random() < 0.6) {
+    // pines keep to themselves, in stands of three to six
+    if (type === 'pine') {
+      const n = 2 + ((Math.random() * 4) | 0);
+      for (let i = 0; i < n; i++) {
+        const g = spawn('pine', z + rnd(-14, 14));
+        g.side = o.side; g.off = o.off + rnd(-2, 8); g.x = pathX(g.z) + g.side * Math.max(3.5, g.off);
+        g.passed = true;
+      }
+    }
+    // obelisks usually stand in pairs, one each side of the path
+    if (type === 'obelisk' && Math.random() < 0.7) {
+      const g = spawn('obelisk', z + rnd(-0.5, 0.5));
+      g.side = -o.side; g.off = o.off + rnd(-0.3, 0.3); g.x = pathX(g.z) + g.side * g.off;
+      g.h = o.h * rnd(0.95, 1.05); g.passed = true;
+    }
+    // broadleaf trees gather in small groves (never with pines)
+    if ((type === 'tree' || type === 'greattree') && Math.random() < 0.6) {
       const n = 1 + ((Math.random() * 3) | 0);
       for (let i = 0; i < n; i++) {
-        const kind = type === 'greattree' ? (Math.random() < 0.5 ? 'tree' : 'pine') : Math.random() < 0.6 ? type : type === 'tree' ? 'pine' : 'tree';
+        const kind = type === 'greattree' ? 'tree' : Math.random() < 0.85 ? 'tree' : 'greattree';
         const g = spawn(kind, z + rnd(-12, 12));
         g.side = o.side; g.off = o.off + rnd(-3, 6); g.x = pathX(g.z) + g.side * Math.max(3.5, g.off);
         g.passed = true; // only the first in a grove sings on its own
@@ -2031,12 +2115,13 @@ const World = (() => {
 
   // a timed walk always goes from dusk into night, whatever its length
   function setTimeline(secs) {
-    if (!secs) { S.todRate = 1 / DAY; return; }
+    if (!secs) { S.todRate = 1 / DAY; S.tlSecs = 0; return; }
     let target;
     if (S.tod < 0.2) target = 0.25; // dusk → full night at the end
     else if (S.tod < 0.45) target = Math.min(S.tod + 0.04, 0.45); // already night: stay in it
     else target = 1.25; // dawn or day: on round through dusk into night
     S.todRate = (target - S.tod) / secs;
+    S.tl0 = S.t; S.tlSecs = secs;
   }
   function updateTime(dt) {
     S.tod = (S.tod + dt * S.todRate) % 1;
@@ -2057,9 +2142,51 @@ const World = (() => {
   for (let i = 0; i < 190; i++) STARS.push({ az: rnd(-Math.PI, Math.PI), el: 0.03 + Math.pow(Math.random(), 1.4) * 1.0, b: Math.random(), ph: rnd(0, TAU) });
   const MOON = { az: 0.42, el: 0.3 };
   const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+  // over a timed walk the moon drifts toward the middle of the view and grows,
+  // until it hangs big and glowing just above the last torii
+  function moonW() {
+    if (!S.tlSecs) return 0;
+    return smooth(0.08, 0.97, (S.t - S.tl0) / S.tlSecs);
+  }
+  function drawMoon(ctx, n) {
+    const w = moonW();
+    const rel = clamp(wrapA(MOON.az - cam.yaw), -1.3, 1.3);
+    let x = S.cx + Math.tan(rel) * S.F, y = S.hy - Math.tan(MOON.el) * S.F * 0.8;
+    const r0 = Math.max(9, S.F * 0.022), r = r0 * (1 + 2.6 * w);
+    if (w > 0) {
+      // where it is heading: centred, high; then right above the grand torii once it is ahead
+      let tx = S.cx, ty = S.hy - S.F * 0.36;
+      if (finale && !finale.gate.disarmed) {
+        const gz = Math.max(finale.z, cam.z + 70);
+        const q = project(pathX(gz), 9.6, gz);
+        if (q) { tx = q.x; ty = q.y - r * 1.35; }
+      }
+      const e = w * w * (3 - 2 * w);
+      x = lerp(x, tx, e); y = lerp(y, ty, e);
+    }
+    if (x < -r * 8 || x > S.W + r * 8) return;
+    const a = Math.min(1, Math.max(n, w * 0.95));
+    if (a < 0.01) return;
+    const light = mixc(PAL.ink, WHITE, 0.4 + 0.3 * w);
+    // halo, wider and brighter as it grows
+    const R = r * (6 + 5 * w);
+    const g = ctx.createRadialGradient(x, y, r * 0.8, x, y, R);
+    g.addColorStop(0, rgba(light, 0.16 + 0.34 * w)); g.addColorStop(0.35, rgba(PAL.glow, 0.06 + 0.12 * w)); g.addColorStop(1, rgba(PAL.ink, 0));
+    ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(x - R, y - R, R * 2, R * 2);
+    ctx.globalAlpha = a * (0.25 + 0.3 * w); ctx.lineWidth = 0.8 + w;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    if (w > 0.3) { ctx.globalAlpha = a * 0.12 * w; ctx.beginPath(); ctx.arc(x, y, r * 1.6, 0, TAU); ctx.stroke(); }
+    // the crescent fills toward a full moon
+    const inner = lerp(0.3, -1, smooth(0.2, 0.9, w));
+    ctx.globalAlpha = a * 0.85; ctx.fillStyle = css(light);
+    ctx.beginPath();
+    for (let i = 0; i <= 24; i++) { const th = -Math.PI / 2 + (i / 24) * Math.PI; ctx.lineTo(x + r * Math.cos(th), y + r * Math.sin(th)); }
+    for (let i = 24; i >= 0; i--) { const th = -Math.PI / 2 + (i / 24) * Math.PI; ctx.lineTo(x + r * inner * Math.cos(th), y + r * Math.sin(th)); }
+    ctx.fill();
+  }
   function drawStars(ctx) {
     const n = S.night * (1 - S.weather.cur.mist * 0.85) + S.dawn * 0.15;
-    if (n < 0.01) return;
+    if (n < 0.01 && moonW() < 0.01) return;
     ctx.fillStyle = css(mixc(PAL.ink, WHITE, 0.5));
     for (const s of STARS) {
       const rel = wrapA(s.az - cam.yaw);
@@ -2072,20 +2199,7 @@ const World = (() => {
         ctx.fillRect(x - 0.5, y - 3, 1, 6); ctx.fillRect(x - 3, y - 0.5, 6, 1);
       } else ctx.fillRect(x, y, s.b > 0.6 ? 2 : 1, s.b > 0.6 ? 2 : 1);
     }
-    const rel = wrapA(MOON.az - cam.yaw);
-    if (Math.abs(rel) < 1.2) {
-      const x = S.cx + Math.tan(rel) * S.F, y = S.hy - Math.tan(MOON.el) * S.F * 0.8, r = Math.max(9, S.F * 0.022);
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 6);
-      g.addColorStop(0, rgba(mixc(PAL.ink, WHITE, 0.4), 0.16)); g.addColorStop(1, rgba(PAL.ink, 0));
-      ctx.globalAlpha = n; ctx.fillStyle = g; ctx.fillRect(x - r * 6, y - r * 6, r * 12, r * 12);
-      ctx.globalAlpha = n * 0.25; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
-      ctx.globalAlpha = n * 0.85; ctx.fillStyle = css(mixc(PAL.ink, WHITE, 0.4));
-      ctx.beginPath();
-      for (let i = 0; i <= 20; i++) { const th = -Math.PI / 2 + (i / 20) * Math.PI; ctx.lineTo(x + r * Math.cos(th), y + r * Math.sin(th)); }
-      for (let i = 20; i >= 0; i--) { const th = -Math.PI / 2 + (i / 20) * Math.PI; ctx.lineTo(x + r * 0.3 * Math.cos(th), y + r * Math.sin(th)); }
-      ctx.fill();
-    }
+    drawMoon(ctx, n);
     ctx.fillStyle = BG;
   }
 
