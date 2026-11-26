@@ -96,7 +96,7 @@ const World = (() => {
     pal({ top: mul(hex('#344e41'), 0.5), mid: '#3a5a40', hor: '#588157', bg: mul(hex('#344e41'), 0.6), glow: '#a3b18a', ink: '#ecbf82', flora: '#a3b18a', fauna: '#e3a85f', cool: '#588157' }),
     pal({ top: mul(hex('#450920'), 0.8), mid: '#a53860', hor: '#da627d', bg: mul(hex('#450920'), 0.75), glow: '#f9dbbd', ink: '#f9dbbd', flora: '#ffa5ab', fauna: '#da627d', cool: '#a53860' }),
     pal({ top: '#0f4c5c', mid: '#5f0f40', hor: '#9a031e', bg: mul(hex('#5f0f40'), 0.55), glow: '#fb8b24', ink: '#fb8b24', flora: '#e36414', fauna: '#9a031e', cool: '#0f4c5c' }),
-    pal({ top: '#335c67', mid: '#9e2a2b', hor: '#e09f3e', bg: mul(hex('#540b0e'), 0.8), glow: '#fff3b0', ink: '#fff3b0', flora: '#e09f3e', fauna: '#9e2a2b', cool: '#335c67' }),
+    pal({ top: '#060608', mid: '#141518', hor: '#34353a', bg: '#0b0b0d', glow: '#f0c470', ink: '#dcaa52', flora: '#a4a6ad', fauna: '#e8b860', cool: '#7c7e86' }), // night: black, grey, gold
   ];
   const ROLE = {
     tree: 'flora', pine: 'flora', grass: 'flora',
