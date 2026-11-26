@@ -129,7 +129,7 @@ const World = (() => {
   const S = {
     W: 1, H: 1, F: 1, cx: 0, hy: 0, t: 0,
     speed: 1.2, speedTarget: 1.2,
-    fade: 1, fadeTarget: 0.45, fadeTau: 3, climb: 0, fadeLight: false,
+    fade: 1, fadeTarget: 0.45, fadeTau: 3, climb: 0,
     fogFar: 520,
     weather: { name: 'clear', cur: { ...WEATHER.clear }, tgt: { ...WEATHER.clear }, next: 90 },
     // time of day: 0 dusk → night → dawn → golden day → dusk, over DAY seconds
@@ -1219,7 +1219,6 @@ const World = (() => {
     update(o) {
       const d = o.z - cam.z;
       if (!o.rang && d < 45 && !o.disarmed) { o.rang = true; Sound.play('finale', 0, 1); }
-      if (!o.under && d < 0) { o.under = true; nextPalette(); }
       if (!o.arrived && d < 1.5) { o.arrived = true; if (!o.disarmed && arriveHook) arriveHook(); }
     },
     alive(o) { return o.z - cam.z > -40; },
@@ -2245,7 +2244,7 @@ const World = (() => {
 
     if (S.fade > 0.002) {
       ctx.globalAlpha = clamp(S.fade, 0, 1);
-      ctx.fillStyle = S.fadeLight ? css(mixc(PAL.ink, WHITE, 0.6)) : BG;
+      ctx.fillStyle = BG; // the walk ends in the dark
       ctx.fillRect(0, 0, S.W, S.H);
       ctx.fillStyle = BG;
     }
@@ -2263,7 +2262,6 @@ const World = (() => {
     get objects() { return objects; },
     get ripples() { return ripples; },
     set speedTarget(v) { S.speedTarget = v; },
-    set fadeLight(on) { S.fadeLight = on; },
     get palette() { return { ink: INK, bg: BG, deep: css(mul(PAL.bg, 2)) }; },
     debugPalette() { nextPalette(); },
     set fadeTarget(v) { S.fadeTarget = v; },

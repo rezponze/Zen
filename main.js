@@ -44,7 +44,7 @@
   resize();
   window.addEventListener('resize', resize);
   World.init();
-  // passing through the grand gate ends a timed walk: everything fades to white
+  // passing through the grand gate ends a timed walk: everything fades to black
   World.setArriveHook(() => { if (state === 'walking' && minutes) startEnding(); });
 
   // ---------- session state ----------
@@ -70,7 +70,6 @@
   function startEnding() {
     state = 'ending'; endingSince = performance.now();
     World.linger = false;
-    World.fadeLight = false; // the journey dissolves into the night
     Sound.fadeTo(0, 24);
     World.fadeTau = 2.2; World.fadeTarget = 1; World.speedTarget = 1.4;
   }
