@@ -99,7 +99,7 @@ const World = (() => {
     pal({ top: '#060608', mid: '#141518', hor: '#34353a', bg: '#0b0b0d', glow: '#f0c470', ink: '#dcaa52', flora: '#a4a6ad', fauna: '#e8b860', cool: '#7c7e86' }), // night: black, grey, gold
   ];
   const ROLE = {
-    tree: 'flora', pine: 'flora', grass: 'flora',
+    tree: 'flora', greattree: 'flora', pine: 'flora', grass: 'flora',
     deer: 'fauna', horse: 'fauna', fox: 'fauna', birds: 'fauna', butterflies: 'fauna', heron: 'fauna', fish: 'fauna',
     pond: 'cool', river: 'cool', stones: 'cool', cloud: 'cool', peak: 'cool', mountains: 'cool',
   };
@@ -296,7 +296,7 @@ const World = (() => {
       o.off = r() < 0.25 ? 18 + r() * 30 : 4 + r() * 12;
       o.x = pathX(o.z) + o.side * o.off;
       o.max = 5 + (r() < 0.5 ? 1 : 0);
-      o.root = genBranch(r, 0, o.max, 1.4 + r() * 0.9);
+      o.root = genBranch(r, 0, o.max, 1.8 + r() * 1.1);
       o.root.a = (r() - 0.5) * 0.08;
       o.ph = r() * TAU;
       o.blossom = r() < 0.3;
@@ -305,7 +305,7 @@ const World = (() => {
     },
     draw(ctx, o) {
       if (o.monk) gateGlow(ctx, o, o.x - o.side * 0.9, o.z - 0.6, 0.28);
-      billboard(ctx, o, o.x, 0, o.z, 3.6, 7.5, (c, lw) => {
+      billboard(ctx, o, o.x, 0, o.z, 4.4, 9.2, (c, lw) => {
         const sway = 0.025 + S.weather.cur.wind * 0.1 + o.excite * 0.14;
         drawBranch(c, o.root, sway, o.ph, o.max, lw, o.blossom);
         if (o.monk) drawSitter(c, -o.side * 0.9, lw, o.ph);
@@ -336,13 +336,61 @@ const World = (() => {
     c.restore();
   }
 
+  // a great old tree: a broad crown on a thick trunk, flaring roots, set back from the path
+  function genGreat(r, depth, max, len) {
+    const n = { l: len, a: 0, k: [], d: depth };
+    if (depth < max) {
+      const kids = depth === 0 ? 3 : depth < 3 ? (r() < 0.6 ? 3 : 2) : r() < 0.75 ? 2 : r() < 0.5 ? 1 : 3;
+      const spread = depth === 0 ? 0.75 + r() * 0.25 : 0.38 + r() * 0.4;
+      for (let i = 0; i < kids; i++) {
+        const c = genGreat(r, depth + 1, max, len * (depth === 0 ? 0.6 + r() * 0.1 : 0.72 + r() * 0.1));
+        c.a = kids === 1 ? (r() - 0.5) * 0.4 : lerp(-spread, spread, i / (kids - 1)) + (r() - 0.5) * 0.22;
+        n.k.push(c);
+      }
+    }
+    return n;
+  }
+  T.greattree = {
+    trig: 60, sound: 'tree',
+    init(o, r) {
+      o.side = side(r);
+      o.off = 10 + r() * 22;
+      o.x = pathX(o.z) + o.side * o.off;
+      o.max = 6;
+      o.scale = 2.3 + r() * 0.8; // scale: these stand 14 to 20 metres tall
+      o.root = genGreat(r, 0, o.max, 1.9 + r() * 0.5);
+      o.root.a = (r() - 0.5) * 0.06;
+      o.ph = r() * TAU;
+      o.blossom = r() < 0.2;
+      o.roots = [];
+      for (let i = 0; i < 5; i++) o.roots.push({ dx: (i / 4 - 0.5) * 1.5 + (r() - 0.5) * 0.2, len: 0.5 + r() * 0.5, up: 0.25 + r() * 0.2 });
+    },
+    draw(ctx, o) {
+      const k = o.scale;
+      billboard(ctx, o, o.x, 0, o.z, 6 * k, 7.6 * k, (c, lw) => {
+        c.scale(k, k);
+        const l = lw / k * 1.35;
+        const sway = 0.012 + S.weather.cur.wind * 0.05 + o.excite * 0.08;
+        // roots flaring into the ground
+        c.lineWidth = l * 2.4;
+        c.beginPath();
+        for (const rt of o.roots) {
+          const x0 = rt.dx * 0.25;
+          c.moveTo(x0, rt.up); c.quadraticCurveTo(rt.dx * 0.55, 0.06, rt.dx * (0.6 + rt.len), 0);
+        }
+        c.stroke();
+        drawBranch(c, o.root, sway, o.ph, o.max, l, o.blossom);
+      });
+    },
+  };
+
   T.pine = {
     trig: 34, sound: 'pine',
     init(o, r) {
       o.side = side(r);
       o.off = r() < 0.3 ? 16 + r() * 30 : 4 + r() * 10;
       o.x = pathX(o.z) + o.side * o.off;
-      o.h = 5 + r() * 4.5; o.tiers = 5 + ((r() * 4) | 0); o.w0 = 1.5 + r() * 0.9; o.ph = r() * TAU;
+      o.h = 6.5 + r() * 6; o.tiers = 5 + ((r() * 4) | 0); o.w0 = 1.5 + r() * 0.9; o.ph = r() * TAU;
     },
     draw(ctx, o) {
       billboard(ctx, o, o.x, 0, o.z, o.w0 + 0.3, o.h, (c, lw) => {
@@ -1511,7 +1559,7 @@ const World = (() => {
   // ---------------- spawning ----------------
   // only natural things, plus the zen gates, the bridge and the bench
   const POOL = [
-    ['tree', 14], ['pine', 8], ['stones', 7], ['gate', 6], ['bench', 3], ['bridge', 2],
+    ['tree', 18], ['pine', 10], ['greattree', 7], ['stones', 7], ['gate', 6], ['bench', 3], ['bridge', 2],
     ['deer', 7], ['horse', 5], ['fox', 4], ['fish', 2], ['butterflies', 4], ['pond', 4], ['grass', 6], ['river', 3],
   ];
   const LONG = new Set(['river', 'grass', 'bridge']);
@@ -1550,10 +1598,11 @@ const World = (() => {
       }
     }
     // trees like company: sometimes a small grove
-    if ((type === 'tree' || type === 'pine') && Math.random() < 0.45) {
+    if ((type === 'tree' || type === 'pine' || type === 'greattree') && Math.random() < 0.6) {
       const n = 1 + ((Math.random() * 3) | 0);
       for (let i = 0; i < n; i++) {
-        const g = spawn(Math.random() < 0.6 ? type : type === 'tree' ? 'pine' : 'tree', z + rnd(-12, 12));
+        const kind = type === 'greattree' ? (Math.random() < 0.5 ? 'tree' : 'pine') : Math.random() < 0.6 ? type : type === 'tree' ? 'pine' : 'tree';
+        const g = spawn(kind, z + rnd(-12, 12));
         g.side = o.side; g.off = o.off + rnd(-3, 6); g.x = pathX(g.z) + g.side * Math.max(3.5, g.off);
         g.passed = true; // only the first in a grove sings on its own
       }
@@ -2046,7 +2095,7 @@ const World = (() => {
     const z = cam.z + (first ? rnd(3, 70) : rnd(40, 75));
     let ax = pathX(z) + (Math.random() < 0.5 ? -1 : 1) * rnd(3, 16), az = z;
     if (Math.random() < 0.6) {
-      const near = objects.filter(o => (o.type === 'tree' || o.type === 'pine' || o.type === 'pond') && o.z > cam.z + 3 && o.z < cam.z + 80);
+      const near = objects.filter(o => (o.type === 'tree' || o.type === 'greattree' || o.type === 'pine' || o.type === 'pond') && o.z > cam.z + 3 && o.z < cam.z + 80);
       if (near.length) { const o = near[(Math.random() * near.length) | 0]; ax = o.x + rnd(-3, 3); az = o.z + rnd(-3, 3); }
     }
     return { ax, az, ay: rnd(0.3, 2.3), ph: rnd(0, TAU), w1: rnd(0.15, 0.4), w2: rnd(0.3, 0.8), rx: rnd(0.4, 1.6), blink: rnd(0.35, 0.8), x: ax, y: 1, z: az };
